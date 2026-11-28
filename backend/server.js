@@ -1,4 +1,8 @@
-require("dotenv").config();
+const path = require("path");
+const dotenv = require("dotenv");
+// Load Neon-managed root .env.local first, then local backend/.env (process.env always takes precedence).
+dotenv.config({ path: path.join(__dirname, "..", ".env.local") });
+dotenv.config({ path: path.join(__dirname, ".env") });
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -8,12 +12,11 @@ const bcrypt = require("bcryptjs");
 const multer = require("multer");
 const crypto = require("crypto");
 const fs = require("fs");
-const path = require("path");
 const QRCode = require("qrcode");
 const { createDb } = require("./db");
 const { createSurvey } = require("./survey");
 
-const { ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET, FRONTEND_ORIGIN, DATABASE_URL } = process.env;
+const { ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET, FRONTEND_ORIGIN, DATABASE_URL, DATABASE_URL_UNPOOLED } = process.env;
 if (!ADMIN_EMAIL || !ADMIN_PASSWORD || !JWT_SECRET) {
   console.error("Missing env vars: ADMIN_EMAIL, ADMIN_PASSWORD and JWT_SECRET are required.");
   process.exit(1);
@@ -26,6 +29,7 @@ const DB_FILE = path.join(DATA_DIR, "site.json");
 
 const db = createDb({
   databaseUrl: DATABASE_URL,
+  directDatabaseUrl: DATABASE_URL_UNPOOLED,
   dataDir: DATA_DIR,
   uploadDir: UPLOAD_DIR,
   siteFile: DB_FILE,

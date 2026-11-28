@@ -1,0 +1,10 @@
+{
+  "scripts": {
+    "build": "node -c backend/db.js && node -c backend/survey.js && node -c backend/server.js && node -c backend/translations.js && node -c frontend/config.js && node -c frontend/lang-main.js",
+    "start": "npm --prefix backend start"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11"
+  }
+}

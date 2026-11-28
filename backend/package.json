@@ -4,6 +4,7 @@
   "private": true,
   "main": "server.js",
   "scripts": {
+    "build": "node -c db.js && node -c survey.js && node -c server.js && node -c translations.js",
     "start": "node server.js"
   },
   "engines": {

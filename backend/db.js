@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { Pool } = require("pg");
+const { Pool, Client } = require("pg");
 
 const MIME_BY_EXT = {
   ".jpg": "image/jpeg",
@@ -27,8 +27,9 @@ function writeJsonAtomic(filePath, data) {
  * Creates the storage adapter backed by PostgreSQL when DATABASE_URL is configured,
  * falling back to local JSON files and disk uploads for zero-config local development.
  */
-function createDb({ databaseUrl, dataDir, uploadDir, siteFile }) {
+function createDb({ databaseUrl, directDatabaseUrl, dataDir, uploadDir, siteFile }) {
   const url = String(databaseUrl || "").trim();
+  const directUrl = String(directDatabaseUrl || "").trim();
   const isPg = Boolean(url);
   const pool = isPg
     ? new Pool({
@@ -105,7 +106,7 @@ function createDb({ databaseUrl, dataDir, uploadDir, siteFile }) {
     fs.mkdirSync(uploadDir, { recursive: true });
     if (!isPg) return;
 
-    await pool.query(`
+    const schemaSql = `
       CREATE TABLE IF NOT EXISTS site_content (
         id TEXT PRIMARY KEY,
         data JSONB NOT NULL,
@@ -160,7 +161,20 @@ function createDb({ databaseUrl, dataDir, uploadDir, siteFile }) {
       );
 
       CREATE INDEX IF NOT EXISTS idx_survey_ip_limits_key ON survey_ip_limits (limit_key, created_at);
-    `);
+    `;
+
+    // Neon best practice: run DDL schema setup on the direct (unpooled) connection when available.
+    if (directUrl) {
+      const ddlClient = new Client({ connectionString: directUrl, ssl: resolveSsl(directUrl) });
+      await ddlClient.connect();
+      try {
+        await ddlClient.query(schemaSql);
+      } finally {
+        await ddlClient.end();
+      }
+    } else {
+      await pool.query(schemaSql);
+    }
 
     await migrateLocalSiteIfEmpty();
     await migrateLocalUploadsIfEmpty();
