@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RESCON Survey dashboard</title>
+<script src="../config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@600;700&family=Noto+Sans+Tamil:wght@400;500;700&family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Sinhala:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap">
+<style>
+:root{--bg:#f3f7fb;--ink:#0f2742;--muted:#5a6f87;--line:#dde7f1;--blue:#1769aa;--blue2:#2f8fd8;--soft:#eaf3fb;--navy:#0b2a4a;--serif:"Source Serif 4",Georgia,"Times New Roman",serif;--sans:Inter,system-ui,-apple-system,"Segoe UI","Noto Sans Tamil","Noto Sans Arabic","Noto Sans Sinhala",Roboto,sans-serif;--sh:0 1px 2px #0f27420d,0 10px 28px #0f27420f;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+h2{font-family:var(--serif);color:var(--navy);margin:0 0 10px}
+header{background:var(--navy);color:#fff;padding:14px clamp(16px,4vw,40px);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}header a{color:#cfe3f7}
+header b{font-family:var(--serif);letter-spacing:.03em}
+main{max-width:1180px;margin:22px auto;padding:0 16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:var(--sh)}
+.tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+button{padding:9px 18px;border:1px solid var(--blue);border-radius:10px;background:var(--blue);color:#fff;font:inherit;font-weight:600;cursor:pointer}button:hover{background:var(--navy);border-color:var(--navy)}
+button.o{background:#fff;color:var(--blue)}button.o:hover{background:var(--soft)}button.d{background:#fff;color:#c0392b;border-color:#c0392b}button.sm{padding:3px 11px;font-size:.84rem}
+input,textarea{width:100%;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+input:focus,textarea:focus{outline:2px solid #2f8fd855;border-color:var(--blue2)}
+label{font-size:.78rem;color:var(--muted);font-weight:600;display:block;margin:7px 0 2px}
+.muted{color:var(--muted);font-size:.9rem}
+.refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.ref{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff;text-align:center;box-shadow:var(--sh)}
+.ref .qr{width:200px;height:200px;margin:10px auto;background:#fff}.ref .qr svg{width:100%;height:100%}
+.ref .url{word-break:break-all;font-size:.74rem;color:var(--muted)}
+.off{opacity:.5}
+table{border-collapse:collapse;width:100%;font-size:.86rem}th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}th{background:var(--soft)}
+.scroll{overflow:auto;max-height:70vh}
+textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-height:420px}
+@media print{header,.tabs,.noprint,#t_form,#t_res,#t_tools{display:none!important}.ref{break-inside:avoid;page-break-inside:avoid}.ref input,.ref label{display:none}.ref .nm{display:block!important;font-weight:700;font-size:1.2rem}}
+.nm{display:none}
+.bar{background:#e4eef8;border-radius:99px;height:10px;overflow:hidden;margin-top:4px}.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--blue2));border-radius:99px}
+.opt-row{margin:10px 0}.opt-row .l{display:flex;justify-content:space-between;gap:10px;font-size:.92rem}.opt-row .l b{white-space:nowrap}
+.qcard{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px;background:#fff}.qcard h3{margin:0 0 2px;font-size:1.02rem;font-family:var(--serif);color:var(--navy)}
+.qcard ul{margin:8px 0 0;padding-left:18px;max-height:220px;overflow:auto;font-size:.92rem}
+.big{font-size:2rem;font-weight:700;color:var(--navy);font-family:var(--serif)}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.toolbar select{width:auto;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}.seg button{background:none;border:0;color:var(--muted);padding:6px 14px;border-radius:8px;box-shadow:none}.seg button.on{background:#fff;color:var(--blue);box-shadow:0 1px 4px #0f274226}
+.ucard{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:#fff;display:grid;gap:8px}
+.qchk{display:flex;flex-wrap:wrap;gap:6px 14px}.qchk label{display:flex;gap:5px;align-items:center;margin:0;font-size:.85rem;color:var(--ink);font-weight:500}.qchk input{width:auto}
+.ok{background:#e9f8ee;border:1px solid #b8e3c6;border-radius:12px;padding:12px 14px;margin:10px 0}
+.pill{display:inline-block;background:var(--soft);color:var(--blue);border-radius:99px;padding:1px 10px;font-size:.78rem;font-weight:600;margin:2px 4px 2px 0}
+.dl{width:auto;padding:5px 10px;border-radius:99px;border:0;background:#ffffff26;color:#fff;font:inherit;font-size:.85rem;margin-right:10px}.dl option{color:#0f2742}[dir=rtl] th,[dir=rtl] td{text-align:right}[dir=rtl] .toolbar{flex-direction:row}
+.who{font-size:.9rem;color:#cfe3f7}.who b{color:#fff}
+</style>
+</head>
+<body>
+<header><b>RESCON Survey dashboard</b><span><select id="dlang" class="dl" aria-label="Language"></select> <span class="who" id="who"></span> <a href="../">← Main website</a></span></header>
+<main>
+<div id="login" class="card" style="max-width:400px;margin:40px auto" hidden>
+<h2>Staff login</h2><p class="muted">For RESCON administrators and employees.</p><label>Email</label><input id="le" type="email" autocomplete="username">
+<label>Password</label><input id="lp" type="password" autocomplete="current-password">
+<p><button id="lgo">Log in</button> <span id="lmsg" class="muted"></span></p></div>
+
+<div id="panel" hidden>
+<div class="tabs" id="tabs"></div>
+
+<section id="t_res" class="card" hidden><h2 id="rtitle">Responses</h2>
+<div class="toolbar"><select id="qrsel" aria-label="QR code"></select>
+<span class="seg"><button data-v="sum" class="on">Summary</button><button data-v="ind">Individual</button><button data-v="tab">Table</button></span>
+<button class="o sm" id="refresh">Refresh</button><button class="sm" id="csv">Download CSV</button></div>
+<div id="resbody"></div></section>
+
+<section id="t_qr" class="card" hidden><h2 id="qtitle">QR codes</h2><p class="muted" id="rnote"></p>
+<div class="refs" id="refs"></div>
+<p class="noprint" id="radm"><button id="saveR">Save QR codes</button> <button id="addR" class="o">+ Add QR code</button> <span id="rmsg" class="muted"></span></p>
+<p class="noprint"><button id="printR" class="o">Print QR codes</button></p></section>
+
+<section id="t_emp" class="card" hidden><h2>Employee logins</h2>
+<p class="muted">Create a login for each employee and choose which QR codes they own. An employee sees only the responses that came through their own QR codes. The admin sees everything.</p>
+<div class="ucard" id="newu"><b>Create a new login</b>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Name</label><input id="un"></div><div><label>Email (used to log in)</label><input id="ue" type="email"></div></div>
+<div><label>Temporary password (min. 8 characters)</label><div style="display:flex;gap:8px"><input id="up" type="text" autocomplete="off"><button class="o" id="gen" type="button">Generate</button></div></div>
+<div><label>QR codes this employee owns</label><div class="qchk" id="uq"></div></div>
+<div><button id="mkuser">Create login</button> <span class="muted" id="umsg"></span></div><div id="ucreated"></div></div>
+<div id="users"></div></section>
+
+<section id="t_form" class="card" hidden><h2>Form &amp; languages</h2>
+<p class="muted">Edit the form as JSON. To add a language: add it to <b>langs</b>, add <b>ui.&lt;code&gt;</b> and <b>tr.&lt;code&gt;</b> (title, intro, about) and a <b>tr.&lt;code&gt;</b> block (label + options in the same order) on each question. Answers are always stored in English.</p>
+<textarea id="fj" class="code" spellcheck="false"></textarea>
+<p><button id="saveF">Save form</button> <button id="resetF" class="d">Reset to default questionnaire</button> <span id="fmsg" class="muted"></span></p></section>
+
+<section id="t_tools" class="card" hidden><h2>Tools</h2>
+<p><button id="myip" class="o">Check IP seen by server</button> <span class="muted" id="ipout"></span></p>
+<p><button id="reset" class="d">Reset all one-use limits</button> <span class="muted">Lets every device use the QR codes again (testing or a new campaign).</span></p></section>
+
+<section id="t_acct" class="card" hidden><h2>Account</h2>
+<div style="max-width:380px"><label>Current password</label><input id="cp" type="password" autocomplete="current-password"><label>New password (min. 8 characters)</label><input id="np" type="password" autocomplete="new-password">
+<p><button id="chg">Change password</button> <span class="muted" id="cmsg"></span></p></div></section>
+</div>
+</main>
+<script>
+const API=(window.RESCON_API||"").replace(/\/$/,"");
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let token=null;try{token=localStorage.getItem("rescon_token")}catch(e){}
+let me=null,D=null,view="sum",idx=0,R=[];
+async function api(path,opt={}){const h=opt.headers||{};if(token)h.Authorization="Bearer "+token;const r=await fetch(API+path,{...opt,headers:h});if(r.status===401&&token)out();return r}
+const J=(m,b)=>({method:m,headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+function out(){token=null;me=null;try{localStorage.removeItem("rescon_token")}catch(e){}$("panel").hidden=true;$("login").hidden=false;$("who").textContent=""}
+async function login(){$("lmsg").textContent="\u2026";try{const r=await fetch(API+"/api/login",J("POST",{email:$("le").value.trim(),password:$("lp").value}));if(!r.ok){$("lmsg").textContent=r.status===429?"Too many attempts, try later":"Wrong email or password";return}token=(await r.json()).token;try{localStorage.setItem("rescon_token",token)}catch(e){}$("lp").value="";$("lmsg").textContent="";enter()}catch(e){$("lmsg").textContent="Server not reachable"}}
+$("lgo").onclick=login;$("lp").onkeydown=e=>{if(e.key==="Enter")login()};
+
+// ---------- tabs by role ----------
+const TABS={admin:[["res","Responses"],["qr","QR codes"],["emp","Employees"],["form","Form & languages"],["tools","Tools"]],employee:[["res","My responses"],["qr","My QR codes"],["acct","Account"]]};
+async function enter(){const r=await api("/api/survey/me");if(!r.ok){out();return}me=await r.json();
+ $("login").hidden=true;$("panel").hidden=false;$("who").innerHTML="Signed in as <b>"+esc(me.name)+"</b> ("+me.role+") \u00b7 <a href='#' id='lo' style='color:#fff'>Log out</a>";$("lo").onclick=e=>{e.preventDefault();out()};
+ $("rtitle").textContent=me.role==="admin"?"Responses from all QR codes":"Responses from my QR codes";$("qtitle").textContent=me.role==="admin"?"The 12 QR codes":"My QR codes";$("radm").hidden=me.role!=="admin";
+ const t=TABS[me.role];$("tabs").innerHTML=t.map(x=>`<button data-t="${x[0]}" class="o">${x[1]}</button>`).join("");
+ $("tabs").onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};show("res")}
+function show(t){[...$("tabs").children].forEach(b=>b.className=b.dataset.t===t?"":"o");
+ ["res","qr","emp","form","tools","acct"].forEach(x=>$("t_"+x).hidden=x!==t);
+ ({res:loadRes,qr:loadRefs,emp:loadUsers,form:loadForm}[t]||(()=>{}))()}
+
+// ---------- responses (Google-Forms style) ----------
+async function loadRes(){const r=await api("/api/survey/responses");if(!r.ok)return;D=await r.json();
+ const v=$("qrsel").value;
+ $("qrsel").innerHTML=`<option value="">${me.role==="admin"?"All QR codes":"All my QR codes"}</option>`+D.referrals.map(x=>`<option value="${esc(x.code)}">${esc(x.name)} (${esc(x.code)})</option>`).join("")+(me.role==="admin"?'<option value="direct">Direct (no QR)</option>':"");
+ $("qrsel").value=v;draw()}
+const rows=()=>{const v=$("qrsel").value;return D?D.responses.filter(x=>!v||x.ref===v):[]};
+const nameOf=c=>{const r=D&&D.referrals.find(x=>x.code===c);return c==="direct"?"Direct (no QR)":r?r.name:c};
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{view=b.dataset.v;idx=0;document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x===b));draw()});
+$("qrsel").onchange=()=>{idx=0;draw()};$("refresh").onclick=loadRes;
+const has=v=>!(v===undefined||v===null||v===""||(Array.isArray(v)&&!v.length));
+const show1=v=>Array.isArray(v)?v.join("; "):v===true?"Yes":v===false?"No":v??"";
+function draw(){if(!D)return;const rs=rows();
+ if(!rs.length){$("resbody").innerHTML="<p class='muted'>No responses yet.</p>";return}
+ if(view==="sum")$("resbody").innerHTML=`<div class="qcard"><div class="big">${rs.length}</div><div class="muted">response${rs.length===1?"":"s"}</div></div>`+D.form.questions.map(q=>sumCard(q,rs)).join("");
+ else if(view==="ind")ind(rs);else tab(rs)}
+function sumCard(q,rs){const vals=rs.map(r=>r.answers[q.id]).filter(has),n=vals.length;
+ let b="";
+ if(q.type==="choice"||q.type==="multi")b=q.options.map(o=>{const c=vals.filter(v=>Array.isArray(v)?v.includes(o):v===o).length,p=n?Math.round(c/n*100):0;return `<div class="opt-row"><div class="l"><span>${esc(o)}</span><b>${c} (${p}%)</b></div><div class="bar"><span style="width:${p}%"></span></div></div>`}).join("");
+ else if(q.type==="scale"){const avg=n?(vals.reduce((a,c)=>a+Number(c),0)/n).toFixed(2):"-";b=`<p class="muted">Average: <b>${avg}</b> / 5</p>`+[1,2,3,4,5].map(o=>{const c=vals.filter(v=>Number(v)===o).length,p=n?Math.round(c/n*100):0;return `<div class="opt-row"><div class="l"><span>${o}</span><b>${c} (${p}%)</b></div><div class="bar"><span style="width:${p}%"></span></div></div>`}).join("")}
+ else if(q.type==="consent")b=`<p>${vals.filter(v=>v===true).length} agreed</p>`;
+ else if(q.type==="number"){const ns=vals.map(Number).filter(Number.isFinite);b=ns.length?`<p>Average <b>${(ns.reduce((a,c)=>a+c,0)/ns.length).toFixed(1)}</b> \u00b7 min ${Math.min(...ns)} \u00b7 max ${Math.max(...ns)}</p>`:""}
+ else b="<ul>"+vals.slice(-50).reverse().map(v=>`<li>${esc(v)}</li>`).join("")+"</ul>"+(n>50?`<p class="muted">Showing the latest 50 of ${n}</p>`:"")||"";
+ return `<div class="qcard"><h3>${esc(q.label)}</h3><div class="muted">${n} response${n===1?"":"s"}</div>${b}</div>`}
+function ind(rs){const r=rs[idx=Math.min(idx,rs.length-1)];
+ $("resbody").innerHTML=`<div class="toolbar"><button class="o sm" id="pv">\u2190</button><b>Response ${idx+1} of ${rs.length}</b><button class="o sm" id="nx">\u2192</button><span class="muted">${esc(r.at.replace("T"," ").slice(0,16))} \u00b7 ${esc(nameOf(r.ref))} \u00b7 ${esc(r.lang)}</span></div>`+D.form.questions.map(q=>`<div class="qcard"><h3>${esc(q.label)}</h3><div>${has(r.answers[q.id])?esc(show1(r.answers[q.id])):"<span class='muted'>(no answer)</span>"}</div></div>`).join("");
+ $("pv").onclick=()=>{idx=Math.max(0,idx-1);ind(rs)};$("nx").onclick=()=>{idx=Math.min(rs.length-1,idx+1);ind(rs)}}
+function tab(rs){const Q=D.form.questions;
+ $("resbody").innerHTML=`<div class="scroll"><table><tr><th>Submitted</th><th>QR</th><th>Lang</th>${Q.map(q=>`<th>${esc(q.label.slice(0,50))}</th>`).join("")}</tr>${rs.slice().reverse().map(x=>`<tr><td>${esc(x.at.replace("T"," ").slice(0,16))}</td><td>${esc(nameOf(x.ref))}</td><td>${esc(x.lang)}</td>${Q.map(q=>`<td>${esc(show1(x.answers[q.id]))}</td>`).join("")}</tr>`).join("")}</table></div>`}
+function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+$("csv").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows();
+ const safe=v=>{v=String(show1(v));if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+ const lines=[["Submitted","QR","QR code","Language",...Q.map(q=>q.label)].map(safe).join(","),...rs.map(x=>[x.at,nameOf(x.ref),x.ref,x.lang,...Q.map(q=>x.answers[q.id])].map(safe).join(","))];
+ dl(new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}),"survey-responses.csv")};
+
+// ---------- QR codes ----------
+async function loadRefs(){const r=await api("/api/survey/referrals");if(!r.ok)return;const j=await r.json();R=j.referrals;
+ $("rnote").textContent=j.baseDomain?"Domain: "+j.baseDomain+(me.role==="admin"?" \u00b7 responses without a QR: "+(j.direct||0):""):"Set BASE_DOMAIN on the server to see the QR codes.";drawRefs()}
+function drawRefs(){const adm=me.role==="admin";
+ $("refs").innerHTML=R.map((r,i)=>`<div class="ref ${r.active?"":"off"}"><div class="nm">${esc(r.name)}</div>
+${adm?`<label>Label</label><input data-i="${i}" data-f="name" value="${esc(r.name)}"><label>Subdomain code</label><input data-i="${i}" data-f="code" value="${esc(r.code)}"><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-i="${i}" data-f="active" ${r.active?"checked":""}> Active</label>`:`<b>${esc(r.name)}</b>`}
+<div class="qr" data-url="${esc(r.url||"")}">${r.svg||""}</div><div class="url">${esc(r.url||"")}</div><div class="muted">${r.responses||0} responses${adm&&r.employees&&r.employees.length?" \u00b7 "+esc(r.employees.join(", ")):""}</div>
+<p class="noprint">${r.svg?`<button class="o sm" data-svg="${i}">SVG</button> <button class="o sm" data-png="${i}">PNG</button> `:""}${adm?`<button class="d sm" data-del="${i}">Remove</button>`:""}</p></div>`).join("");
+ document.querySelectorAll("#refs .qr").forEach(el=>{if(!el.innerHTML&&el.dataset.url&&window.QRCode){try{new QRCode(el,{text:el.dataset.url,width:180,height:180,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}})}
+$("refs").addEventListener("input",e=>{const d=e.target.dataset;if(d.i===undefined)return;R[d.i][d.f]=d.f==="active"?e.target.checked:(d.f==="code"?e.target.value.toLowerCase().trim():e.target.value);if(d.f==="active")e.target.closest(".ref").classList.toggle("off",!e.target.checked)});
+$("refs").addEventListener("click",e=>{const d=e.target.dataset;
+ if(d.del!==undefined&&confirm("Remove this QR code? Its link stops working.")){R.splice(d.del,1);drawRefs()}
+ if(d.svg!==undefined)dl(new Blob([R[d.svg].svg],{type:"image/svg+xml"}),R[d.svg].code+"-qr.svg");
+ if(d.png!==undefined)png(R[d.png])});
+function png(r){const img=new Image();img.onload=()=>{const c=document.createElement("canvas");c.width=c.height=1000;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,1000,1000);x.drawImage(img,0,0,1000,1000);c.toBlob(b=>dl(b,r.code+"-qr.png"))};img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(r.svg)}
+$("addR").onclick=()=>{R.push({code:"",name:"New QR",active:true,responses:0});drawRefs()};
+$("saveR").onclick=async()=>{const r=await api("/api/survey/referrals",J("PUT",{referrals:R.map(x=>({code:x.code,name:x.name,active:x.active}))}));const j=await r.json();$("rmsg").textContent=r.ok?"Saved \u2713":(j.error||"Save failed");if(r.ok)loadRefs()};
+$("printR").onclick=()=>window.print();
+
+// ---------- employee logins (admin) ----------
+let U=null;
+async function loadUsers(){const r=await api("/api/survey/users");if(!r.ok)return;U=await r.json();
+ $("uq").innerHTML=U.qrs.map(q=>`<label><input type="checkbox" class="nq" value="${esc(q.code)}">${esc(q.name)}</label>`).join("");
+ $("users").innerHTML=U.users.length?U.users.map(u=>`<div class="ucard" data-id="${u.id}"><div><b>${esc(u.name)}</b> <span class="muted">${esc(u.email)}</span> ${u.active?"":'<span class="pill" style="background:#fdecea;color:#c0392b">disabled</span>'}</div>
+<div><label>Name</label><input data-f="name" value="${esc(u.name)}"></div>
+<div><label>QR codes</label><div class="qchk">${U.qrs.map(q=>`<label><input type="checkbox" data-q="${esc(q.code)}" ${u.qrs.includes(q.code)?"checked":""}>${esc(q.name)}</label>`).join("")}</div></div>
+<div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end"><div><label>New password (leave empty to keep)</label><input data-f="password" type="text" autocomplete="off"></div><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-f="active" ${u.active?"checked":""}> Active</label></div>
+<div><button class="sm" data-save>Save</button> <button class="d sm" data-delu>Delete login</button> <span class="muted" data-msg></span></div></div>`).join(""):"<p class='muted'>No employee logins yet.</p>"}
+function rpw(){const a="abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789",x=new Uint32Array(12);crypto.getRandomValues(x);return [...x].map(v=>a[v%a.length]).join("")}
+$("gen").onclick=()=>{$("up").value=rpw()};
+$("mkuser").onclick=async()=>{const body={name:$("un").value.trim(),email:$("ue").value.trim(),password:$("up").value,qrs:[...document.querySelectorAll(".nq:checked")].map(x=>x.value)};
+ const r=await api("/api/survey/users",J("POST",body));const j=await r.json();
+ if(!r.ok){$("umsg").textContent=j.error||"Could not create";return}
+ $("umsg").textContent="";$("ucreated").innerHTML=`<div class="ok"><b>Login created.</b> Give these details to ${esc(body.name)} (the password is not shown again):<br>Login page: <b>${esc(location.origin+location.pathname)}</b><br>Email: <b>${esc(body.email)}</b><br>Password: <b>${esc(body.password)}</b></div>`;
+ $("un").value=$("ue").value=$("up").value="";document.querySelectorAll(".nq").forEach(x=>x.checked=false);loadUsers()};
+$("users").addEventListener("click",async e=>{const c=e.target.closest(".ucard");if(!c)return;const id=c.dataset.id,msg=c.querySelector("[data-msg]");
+ if(e.target.dataset.save!==undefined){const b={name:c.querySelector('[data-f="name"]').value,qrs:[...c.querySelectorAll("[data-q]:checked")].map(x=>x.dataset.q),active:c.querySelector('[data-f="active"]').checked,password:c.querySelector('[data-f="password"]').value};
+  const r=await api("/api/survey/users/"+id,J("PUT",b));const j=await r.json();msg.textContent=r.ok?"Saved \u2713":(j.error||"Failed");if(r.ok)setTimeout(loadUsers,700)}
+ if(e.target.dataset.delu!==undefined&&confirm("Delete this employee's login? Their data stays with the QR codes.")){await api("/api/survey/users/"+id,{method:"DELETE"});loadUsers()}});
+
+// ---------- form (admin), tools, account ----------
+async function loadForm(){const r=await api("/api/survey/form-def");if(r.ok)$("fj").value=JSON.stringify(await r.json(),null,2)}
+$("saveF").onclick=async()=>{let f;try{f=JSON.parse($("fj").value)}catch(e){$("fmsg").textContent="Not valid JSON: "+e.message;return}
+ const r=await api("/api/survey/form-def",J("PUT",f));const j=await r.json();$("fmsg").textContent=r.ok?"Saved \u2713":(j.error||"Save failed")};
+$("resetF").onclick=async()=>{if(!confirm("Replace the form with the default questionnaire?"))return;await api("/api/survey/form-reset",{method:"POST"});loadForm()};
+$("myip").onclick=async()=>{const r=await fetch(API+"/api/survey/myip");const j=await r.json();$("ipout").textContent="Server sees IP: "+j.ip};
+$("reset").onclick=async()=>{if(confirm("Allow all devices to use the QR codes again?"))await api("/api/survey/reset-limits",{method:"POST"})};
+$("chg").onclick=async()=>{const r=await api("/api/survey/change-password",J("POST",{current:$("cp").value,next:$("np").value}));const j=await r.json();$("cmsg").textContent=r.ok?"Password changed \u2713":(j.error||"Failed");if(r.ok){$("cp").value=$("np").value=""}};
+
+if(token)enter();else $("login").hidden=false;
+</script>
+<script src="dash-i18n.js"></script>
+</body>
+</html>
