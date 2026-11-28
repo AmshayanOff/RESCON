@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RESCON Survey dashboard</title>
 <script src="../config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@600;700&family=Noto+Sans+Tamil:wght@400;500;700&family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Sinhala:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap">
@@ -22,13 +22,13 @@ input,textarea{width:100%;padding:8px 11px;border:1px solid var(--line);border-r
 input:focus,textarea:focus{outline:2px solid #2f8fd855;border-color:var(--blue2)}
 label{font-size:.78rem;color:var(--muted);font-weight:600;display:block;margin:7px 0 2px}
 .muted{color:var(--muted);font-size:.9rem}
-.refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:14px}
 .ref{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff;text-align:center;box-shadow:var(--sh)}
 .ref .qr{width:200px;height:200px;margin:10px auto;background:#fff}.ref .qr svg{width:100%;height:100%}
 .ref .url{word-break:break-all;font-size:.74rem;color:var(--muted)}
 .off{opacity:.5}
 table{border-collapse:collapse;width:100%;font-size:.86rem}th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}th{background:var(--soft)}
-.scroll{overflow:auto;max-height:70vh}
+.scroll{overflow:auto;max-height:70vh;-webkit-overflow-scrolling:touch}
 textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-height:420px}
 @media print{header,.tabs,.noprint,#t_form,#t_res,#t_tools{display:none!important}.ref{break-inside:avoid;page-break-inside:avoid}.ref input,.ref label{display:none}.ref .nm{display:block!important;font-weight:700;font-size:1.2rem}}
 .nm{display:none}
@@ -45,6 +45,20 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-he
 .pill{display:inline-block;background:var(--soft);color:var(--blue);border-radius:99px;padding:1px 10px;font-size:.78rem;font-weight:600;margin:2px 4px 2px 0}
 .dl{width:auto;padding:5px 10px;border-radius:99px;border:0;background:#ffffff26;color:#fff;font:inherit;font-size:.85rem;margin-right:10px}.dl option{color:#0f2742}[dir=rtl] th,[dir=rtl] td{text-align:right}[dir=rtl] .toolbar{flex-direction:row}
 .who{font-size:.9rem;color:#cfe3f7}.who b{color:#fff}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g2a{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+@media(max-width:640px){
+  body{overflow-x:clip}
+  main{margin:14px auto;padding:0 12px}
+  .card{padding:16px}
+  input,textarea,select{font-size:16px}
+  .g2,.g2a{grid-template-columns:1fr}
+  header>span{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+  .tabs button{white-space:nowrap;flex:none}
+  .toolbar select{width:100%}
+  .seg{width:100%}.seg button{flex:1;padding:8px 6px;font-size:.86rem}
+}
 </style>
 </head>
 <body>
@@ -72,7 +86,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-he
 <section id="t_emp" class="card" hidden><h2>Employee logins</h2>
 <p class="muted">Create a login for each employee and choose which QR codes they own. An employee sees only the responses that came through their own QR codes. The admin sees everything.</p>
 <div class="ucard" id="newu"><b>Create a new login</b>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Name</label><input id="un"></div><div><label>Email (used to log in)</label><input id="ue" type="email"></div></div>
+<div class="g2"><div><label>Name</label><input id="un"></div><div><label>Email (used to log in)</label><input id="ue" type="email"></div></div>
 <div><label>Temporary password (min. 8 characters)</label><div style="display:flex;gap:8px"><input id="up" type="text" autocomplete="off"><button class="o" id="gen" type="button">Generate</button></div></div>
 <div><label>QR codes this employee owns</label><div class="qchk" id="uq"></div></div>
 <div><button id="mkuser">Create login</button> <span class="muted" id="umsg"></span></div><div id="ucreated"></div></div>
@@ -175,7 +189,7 @@ async function loadUsers(){const r=await api("/api/survey/users");if(!r.ok)retur
  $("users").innerHTML=U.users.length?U.users.map(u=>`<div class="ucard" data-id="${u.id}"><div><b>${esc(u.name)}</b> <span class="muted">${esc(u.email)}</span> ${u.active?"":'<span class="pill" style="background:#fdecea;color:#c0392b">disabled</span>'}</div>
 <div><label>Name</label><input data-f="name" value="${esc(u.name)}"></div>
 <div><label>QR codes</label><div class="qchk">${U.qrs.map(q=>`<label><input type="checkbox" data-q="${esc(q.code)}" ${u.qrs.includes(q.code)?"checked":""}>${esc(q.name)}</label>`).join("")}</div></div>
-<div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end"><div><label>New password (leave empty to keep)</label><input data-f="password" type="text" autocomplete="off"></div><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-f="active" ${u.active?"checked":""}> Active</label></div>
+<div class="g2a"><div><label>New password (leave empty to keep)</label><input data-f="password" type="text" autocomplete="off"></div><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-f="active" ${u.active?"checked":""}> Active</label></div>
 <div><button class="sm" data-save>Save</button> <button class="d sm" data-delu>Delete login</button> <span class="muted" data-msg></span></div></div>`).join(""):"<p class='muted'>No employee logins yet.</p>"}
 function rpw(){const a="abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789",x=new Uint32Array(12);crypto.getRandomValues(x);return [...x].map(v=>a[v%a.length]).join("")}
 $("gen").onclick=()=>{$("up").value=rpw()};
