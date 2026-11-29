@@ -162,13 +162,65 @@ function refFromReq(req) {
 }
 const status = r => (r.ok ? 200 : r.code === "REF_INVALID" ? 404 : r.code === "DEVICE_USED" ? 403 : 400);
 
+const locCache = new Map();
+function isPrivateIp(ip) {
+  if (!ip) return true;
+  if (ip === "::1" || ip === "localhost") return true;
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(ip)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return true;
+  if (/^(fc|fd|fe80:)/i.test(ip)) return true;
+  return false;
+}
+function formatLocParts(parts) {
+  const out = [];
+  for (const raw of parts) {
+    const s = String(raw || "").trim();
+    if (s && !out.some(x => x.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out.join(", ");
+}
+async function lookupLocation(req) {
+  try {
+    // 1) Use reverse-proxy geo headers if already provided by edge/CDN (no external call needed).
+    const hCity = req.headers["x-vercel-ip-city"] ? decodeURIComponent(String(req.headers["x-vercel-ip-city"])) : "";
+    const hReg = req.headers["x-vercel-ip-country-region"] || "";
+    const hCtry = req.headers["x-vercel-ip-country"] || req.headers["cf-ipcountry"] || "";
+    if (hCity || hCtry) {
+      const fromHdr = formatLocParts([hCity, hReg, hCtry]);
+      if (fromHdr && fromHdr !== "XX") return fromHdr;
+    }
+
+    // 2) Fallback: coarse server-side IP geolocation (city/region/country). Raw IP is never stored.
+    let ip = String(req.ip || "").trim();
+    if (ip.toLowerCase().startsWith("::ffff:")) ip = ip.slice(7);
+    if (isPrivateIp(ip)) return "";
+
+    const cached = locCache.get(ip);
+    if (cached && cached.exp > Date.now()) return cached.val;
+
+    const r = await fetch("https://ipwho.is/" + encodeURIComponent(ip), {
+      signal: AbortSignal.timeout(2500),
+      headers: { Accept: "application/json" },
+    });
+    if (!r.ok) return "";
+    const j = await r.json();
+    const val = j && j.success ? formatLocParts([j.city, j.region, j.country]) : "";
+    if (locCache.size > 500) locCache.clear();
+    locCache.set(ip, { val, exp: Date.now() + 10 * 60 * 1000 });
+    return val;
+  } catch (e) {
+    return "";
+  }
+}
+
 app.get("/api/survey/form", surveyLimiter, asyncHandler(async (req, res) => {
   const r = await survey.check(refFromReq(req), req.ip);
   res.set("Cache-Control", "no-store").status(status(r)).json(r);
 }));
 app.post("/api/survey/submit", surveyLimiter, asyncHandler(async (req, res) => {
   const b = req.body || {};
-  const r = await survey.submit(refFromReq(req), req.ip, b.answers, b.lang);
+  const loc = await lookupLocation(req);
+  const r = await survey.submit(refFromReq(req), req.ip, b.answers, b.lang, loc);
   res.status(status(r)).json(r);
 }));
 const qrCache = {};
@@ -217,26 +269,31 @@ app.get("/api/survey/me", requireStaff, (req, res) => res.json({ role: req.staff
 
 // QR codes: admin sees all (and can edit); an employee sees only the ones assigned to them
 app.get("/api/survey/referrals", requireStaff, asyncHandler(async (req, res) => {
-  const [counts, users, referrals] = await Promise.all([survey.counts(), survey.usersPublic(), survey.getReferrals()]);
+  const [counts, users, referrals, cur] = await Promise.all([survey.counts(), survey.usersPublic(), survey.getReferrals(), survey.current()]);
   const mine = req.staff.qrs;
   const list = await Promise.all(referrals.filter(r => mine === null || mine.includes(r.code)).map(async r => {
     const url = qrUrl(r.code);
     return { ...r, url, responses: counts[r.code] || 0, employees: req.staff.role === "admin" ? users.filter(u => u.qrs.includes(r.code)).map(u => u.name) : undefined, svg: url ? await qrSvg(url) : null };
   }));
-  res.json({ baseDomain: BASE_DOMAIN || null, direct: req.staff.role === "admin" ? counts.direct || 0 : undefined, referrals: list });
+  res.json({ baseDomain: BASE_DOMAIN || null, currentCode: req.staff.role === "admin" ? (cur ? cur.code : null) : undefined, direct: req.staff.role === "admin" ? counts.direct || 0 : undefined, referrals: list });
 }));
 app.put("/api/survey/referrals", requireAdmin, asyncHandler(async (req, res) => {
   const r = await survey.setReferrals(req.body && req.body.referrals);
+  res.status(r.ok ? 200 : 400).json(r);
+}));
+app.put("/api/survey/current", requireAdmin, asyncHandler(async (req, res) => {
+  const r = await survey.setCurrent(req.body && req.body.code);
   res.status(r.ok ? 200 : 400).json(r);
 }));
 
 // Responses: the filtering happens HERE on the server, so an employee can never receive other QR codes' data
 app.get("/api/survey/responses", requireStaff, asyncHandler(async (req, res) => {
   const mine = req.staff.qrs;
+  const isAdmin = req.staff.role === "admin";
   const [form, referrals, responses] = await Promise.all([
     survey.getForm(),
     survey.getReferrals(),
-    survey.responsesFor(mine),
+    survey.responsesFor(mine, isAdmin),
   ]);
   res.json({ role: req.staff.role, form, referrals: referrals.filter(r => mine === null || mine.includes(r.code)), responses });
 }));

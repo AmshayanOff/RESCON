@@ -149,8 +149,11 @@ function createDb({ databaseUrl, directDatabaseUrl, dataDir, uploadDir, siteFile
         submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         ref_code TEXT NOT NULL,
         lang TEXT NOT NULL,
-        answers JSONB NOT NULL
+        answers JSONB NOT NULL,
+        location TEXT NOT NULL DEFAULT ''
       );
+
+      ALTER TABLE survey_responses ADD COLUMN IF NOT EXISTS location TEXT NOT NULL DEFAULT '';
 
       CREATE INDEX IF NOT EXISTS idx_survey_responses_ref ON survey_responses (ref_code, seq_id);
 

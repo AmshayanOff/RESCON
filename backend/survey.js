@@ -202,7 +202,7 @@ function createSurvey(opts) {
   const directRef = { code: "direct", name: "Direct (no referral)", active: true };
 
   // ---------- file-backed state (local dev fallback when DATABASE_URL is unset) ----------
-  let st = { form: DEFAULT_FORM, referrals: DEFAULT_REFS, submits: {}, responses: [], users: [], cursor: 0, cursorAt: Date.now(), seq: 1, lastAdv: "" };
+  let st = { form: DEFAULT_FORM, referrals: DEFAULT_REFS, submits: {}, responses: [], users: [], cursor: 0, cursorAt: Date.now(), seq: 1, lastAdv: "", activeQr: "qr01" };
   function loadFileState() {
     if (!file) return;
     try {
@@ -268,6 +268,7 @@ function createSurvey(opts) {
         cursorAt: Number(st.cursorAt) || now(),
         seq: Number(st.seq) || 1,
         lastAdv: st.lastAdv || "",
+        activeQr: st.activeQr || "qr01",
       });
       await pgSaveReferrals(client, Array.isArray(st.referrals) && st.referrals.length ? st.referrals : DEFAULT_REFS);
 
@@ -282,10 +283,10 @@ function createSurvey(opts) {
 
       for (const r of st.responses || []) {
         await client.query(
-          `INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers)
-           VALUES ($1, $2, $3, $4, $5::jsonb)
+          `INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers, location)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6)
            ON CONFLICT (id) DO NOTHING`,
-          [r.id, r.at || new Date().toISOString(), r.ref || "direct", r.lang || "en", JSON.stringify(r.answers || {})]
+          [r.id, r.at || new Date().toISOString(), r.ref || "direct", r.lang || "en", JSON.stringify(r.answers || {}), String(r.loc || "")]
         );
       }
 
@@ -305,7 +306,8 @@ function createSurvey(opts) {
     await migrateLocalSurveyIfEmpty();
     // Ensure rotation & referrals exist even if survey_config only had 'form'
     const rot = await pgGetConfig(db, "rotation", null);
-    if (!rot) await pgSetConfig(db, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "" });
+    if (!rot) await pgSetConfig(db, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "", activeQr: "qr01" });
+    else if (!rot.activeQr) await pgSetConfig(db, "rotation", { ...rot, activeQr: "qr01" });
     const refs = await pgGetReferrals(db);
     if (!refs.length) await pgSaveReferrals(db, DEFAULT_REFS);
   }
@@ -328,82 +330,56 @@ function createSurvey(opts) {
     return { ok: true, form, ipH };
   }
 
-  function advanceRot(rot, activeCount) {
-    return {
-      cursor: activeCount ? (rot.cursor + 1) % activeCount : 0,
-      seq: (rot.seq || 1) + 1,
-      cursorAt: now(),
-      lastAdv: rot.lastAdv || "",
-    };
+  function pickActiveQr(actives, activeQr) {
+    if (!actives.length) return null;
+    if (activeQr) {
+      const exact = actives.find(r => r.code === activeQr);
+      if (exact) return exact;
+    }
+    return actives.find(r => r.code === "qr01") || actives[0];
   }
 
+  // The website shows the admin-selected QR code (defaults to qr01) and stays fixed until the admin changes it.
   async function current() {
     if (!isPg) {
       const a = st.referrals.filter(r => r.active);
-      if (!a.length) return null;
-      if (st.cursor >= a.length) st.cursor = 0;
-      if (rotateMs && now() - st.cursorAt > rotateMs) {
-        st.cursor = (st.cursor + 1) % a.length;
-        st.seq++;
-        st.cursorAt = now();
-        saveFileState();
-      }
-      const r = a[st.cursor % a.length];
-      return { code: r.code, name: r.name, seq: st.seq };
+      const r = pickActiveQr(a, st.activeQr);
+      return r ? { code: r.code, name: r.name, seq: st.seq } : null;
+    }
+    const a = (await db.query("SELECT code, name FROM survey_referrals WHERE active = TRUE ORDER BY sort_order ASC, code ASC")).rows;
+    const rot = await pgGetConfig(db, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "", activeQr: "qr01" });
+    const r = pickActiveQr(a, rot.activeQr);
+    return r ? { code: r.code, name: r.name, seq: rot.seq || 1 } : null;
+  }
+
+  async function setCurrent(code) {
+    code = String(code || "").trim().toLowerCase();
+    const refs = await getReferrals();
+    const r = refs.find(x => x.code === code);
+    if (!r) return { ok: false, error: "Unknown QR code" };
+    if (!r.active) return { ok: false, error: "QR code is inactive" };
+    if (!isPg) {
+      st.activeQr = r.code;
+      st.seq = (st.seq || 1) + 1;
+      st.cursorAt = now();
+      saveFileState();
+      return { ok: true, code: r.code, seq: st.seq };
     }
     return db.withTx(async (client) => {
-      const a = (await client.query("SELECT code, name FROM survey_referrals WHERE active = TRUE ORDER BY sort_order ASC, code ASC")).rows;
-      if (!a.length) return null;
-      let rot = await pgGetConfig(client, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "" });
-      let changed = false;
-      if (rot.cursor >= a.length) {
-        rot.cursor = 0;
-        changed = true;
-      }
-      if (rotateMs && now() - rot.cursorAt > rotateMs) {
-        rot = advanceRot(rot, a.length);
-        changed = true;
-      }
-      if (changed) await pgSetConfig(client, "rotation", rot);
-      const r = a[rot.cursor % a.length];
-      return { code: r.code, name: r.name, seq: rot.seq };
+      const rot = await pgGetConfig(client, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "", activeQr: "qr01" });
+      const nextSeq = (rot.seq || 1) + 1;
+      await pgSetConfig(client, "rotation", { ...rot, activeQr: r.code, seq: nextSeq, cursorAt: now() });
+      return { ok: true, code: r.code, seq: nextSeq };
     });
   }
 
   async function check(code, ip) {
-    if (!isPg) {
-      const c = await checkRaw(null, code, ip);
-      if (c.ok) {
-        const cur = await current();
-        if (cur && cur.code === code && st.lastAdv !== c.ipH) {
-          st.lastAdv = c.ipH;
-          const n = st.referrals.filter(r => r.active).length;
-          st.cursor = n ? (st.cursor + 1) % n : 0;
-          st.seq++;
-          st.cursorAt = now();
-          saveFileState();
-        }
-      }
-      return { ok: c.ok, ...(c.code ? { code: c.code } : {}), ...(c.form ? { form: c.form } : {}) };
-    }
-    return db.withTx(async (client) => {
-      const c = await checkRaw(client, code, ip);
-      if (c.ok) {
-        const a = (await client.query("SELECT code FROM survey_referrals WHERE active = TRUE ORDER BY sort_order ASC, code ASC")).rows;
-        if (a.length) {
-          const rot = await pgGetConfig(client, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "" });
-          const cur = a[rot.cursor % a.length];
-          if (cur && cur.code === code && rot.lastAdv !== c.ipH) {
-            const nextRot = advanceRot({ ...rot, lastAdv: c.ipH }, a.length);
-            await pgSetConfig(client, "rotation", nextRot);
-          }
-        }
-      }
-      return { ok: c.ok, ...(c.code ? { code: c.code } : {}), ...(c.form ? { form: c.form } : {}) };
-    });
+    const c = await checkRaw(isPg ? db : null, code, ip);
+    return { ok: c.ok, ...(c.code ? { code: c.code } : {}), ...(c.form ? { form: c.form } : {}) };
   }
 
-  async function submit(code, ip, answers, lang) {
+  async function submit(code, ip, answers, lang, location) {
+    const loc = typeof location === "string" ? location.trim().slice(0, 200) : "";
     if (!isPg) {
       const c = await checkRaw(null, code, ip);
       if (!c.ok) return c;
@@ -412,7 +388,7 @@ function createSurvey(opts) {
       const key = keyOf(c.ipH, code);
       (st.submits[key] = st.submits[key] || []).push(now());
       const l = st.form.langs.some(x => x.code === lang) ? lang : "en";
-      st.responses.push({ id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString(), ref: fileRefOf(code).code, lang: l, answers: v.clean });
+      st.responses.push({ id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString(), ref: fileRefOf(code).code, lang: l, answers: v.clean, loc });
       saveFileState();
       return { ok: true };
     }
@@ -438,8 +414,8 @@ function createSurvey(opts) {
       const l = c.form.langs.some(x => x.code === lang) ? lang : "en";
       const refCode = code || "direct";
       await client.query(
-        "INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers) VALUES ($1, NOW(), $2, $3, $4::jsonb)",
-        [id, refCode, l, JSON.stringify(v.clean)]
+        "INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers, location) VALUES ($1, NOW(), $2, $3, $4::jsonb, $5)",
+        [id, refCode, l, JSON.stringify(v.clean), loc]
       );
       return { ok: true };
     });
@@ -487,20 +463,22 @@ function createSurvey(opts) {
     return { ok: true };
   }
 
-  async function responsesFor(codes) {
+  async function responsesFor(codes, includeLocation = false) {
     if (!isPg) {
-      return codes === null ? st.responses : st.responses.filter(r => codes.includes(r.ref));
+      const list = codes === null ? st.responses : st.responses.filter(r => codes.includes(r.ref));
+      return list.map(r => (includeLocation ? { ...r, loc: r.loc || "" } : { id: r.id, at: r.at, ref: r.ref, lang: r.lang, answers: r.answers }));
     }
     if (Array.isArray(codes) && !codes.length) return [];
     const { rows } = codes === null
-      ? await db.query("SELECT id, submitted_at, ref_code, lang, answers FROM survey_responses ORDER BY seq_id ASC")
-      : await db.query("SELECT id, submitted_at, ref_code, lang, answers FROM survey_responses WHERE ref_code = ANY($1::text[]) ORDER BY seq_id ASC", [codes]);
+      ? await db.query("SELECT id, submitted_at, ref_code, lang, answers, location FROM survey_responses ORDER BY seq_id ASC")
+      : await db.query("SELECT id, submitted_at, ref_code, lang, answers, location FROM survey_responses WHERE ref_code = ANY($1::text[]) ORDER BY seq_id ASC", [codes]);
     return rows.map(r => ({
       id: r.id,
       at: r.submitted_at instanceof Date ? r.submitted_at.toISOString() : String(r.submitted_at),
       ref: r.ref_code,
       lang: r.lang,
       answers: r.answers,
+      ...(includeLocation ? { loc: r.location || "" } : {}),
     }));
   }
 
@@ -621,6 +599,7 @@ function createSurvey(opts) {
     check,
     submit,
     current,
+    setCurrent,
     getForm,
     setForm,
     resetForm,
