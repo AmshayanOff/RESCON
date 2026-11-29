@@ -283,10 +283,10 @@ function createSurvey(opts) {
 
       for (const r of st.responses || []) {
         await client.query(
-          `INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers, location)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+          `INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers, location, lat, lon, loc_source)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)
            ON CONFLICT (id) DO NOTHING`,
-          [r.id, r.at || new Date().toISOString(), r.ref || "direct", r.lang || "en", JSON.stringify(r.answers || {}), String(r.loc || "")]
+          [r.id, r.at || new Date().toISOString(), r.ref || "direct", r.lang || "en", JSON.stringify(r.answers || {}), String(r.loc || ""), Number.isFinite(r.lat) ? r.lat : null, Number.isFinite(r.lon) ? r.lon : null, String(r.locSource || "")]
         );
       }
 
@@ -378,8 +378,12 @@ function createSurvey(opts) {
     return { ok: c.ok, ...(c.code ? { code: c.code } : {}), ...(c.form ? { form: c.form } : {}) };
   }
 
-  async function submit(code, ip, answers, lang, location) {
-    const loc = typeof location === "string" ? location.trim().slice(0, 200) : "";
+  async function submit(code, ip, answers, lang, locInfo) {
+    const info = typeof locInfo === "string" ? { loc: locInfo, lat: null, lon: null, source: "" } : (locInfo || {});
+    const loc = typeof info.loc === "string" ? info.loc.trim().slice(0, 200) : "";
+    const lat = Number.isFinite(info.lat) ? info.lat : null;
+    const lon = Number.isFinite(info.lon) ? info.lon : null;
+    const locSource = typeof info.source === "string" ? info.source.trim().slice(0, 20) : "";
     if (!isPg) {
       const c = await checkRaw(null, code, ip);
       if (!c.ok) return c;
@@ -388,7 +392,7 @@ function createSurvey(opts) {
       const key = keyOf(c.ipH, code);
       (st.submits[key] = st.submits[key] || []).push(now());
       const l = st.form.langs.some(x => x.code === lang) ? lang : "en";
-      st.responses.push({ id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString(), ref: fileRefOf(code).code, lang: l, answers: v.clean, loc });
+      st.responses.push({ id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString(), ref: fileRefOf(code).code, lang: l, answers: v.clean, loc, lat, lon, locSource });
       saveFileState();
       return { ok: true };
     }
@@ -414,8 +418,8 @@ function createSurvey(opts) {
       const l = c.form.langs.some(x => x.code === lang) ? lang : "en";
       const refCode = code || "direct";
       await client.query(
-        "INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers, location) VALUES ($1, NOW(), $2, $3, $4::jsonb, $5)",
-        [id, refCode, l, JSON.stringify(v.clean), loc]
+        "INSERT INTO survey_responses (id, submitted_at, ref_code, lang, answers, location, lat, lon, loc_source) VALUES ($1, NOW(), $2, $3, $4::jsonb, $5, $6, $7, $8)",
+        [id, refCode, l, JSON.stringify(v.clean), loc, lat, lon, locSource]
       );
       return { ok: true };
     });
@@ -466,19 +470,21 @@ function createSurvey(opts) {
   async function responsesFor(codes, includeLocation = false) {
     if (!isPg) {
       const list = codes === null ? st.responses : st.responses.filter(r => codes.includes(r.ref));
-      return list.map(r => (includeLocation ? { ...r, loc: r.loc || "" } : { id: r.id, at: r.at, ref: r.ref, lang: r.lang, answers: r.answers }));
+      return list.map(r => (includeLocation
+        ? { id: r.id, at: r.at, ref: r.ref, lang: r.lang, answers: r.answers, loc: r.loc || "", lat: Number.isFinite(r.lat) ? r.lat : null, lon: Number.isFinite(r.lon) ? r.lon : null, locSource: r.locSource || "" }
+        : { id: r.id, at: r.at, ref: r.ref, lang: r.lang, answers: r.answers }));
     }
     if (Array.isArray(codes) && !codes.length) return [];
     const { rows } = codes === null
-      ? await db.query("SELECT id, submitted_at, ref_code, lang, answers, location FROM survey_responses ORDER BY seq_id ASC")
-      : await db.query("SELECT id, submitted_at, ref_code, lang, answers, location FROM survey_responses WHERE ref_code = ANY($1::text[]) ORDER BY seq_id ASC", [codes]);
+      ? await db.query("SELECT id, submitted_at, ref_code, lang, answers, location, lat, lon, loc_source FROM survey_responses ORDER BY seq_id ASC")
+      : await db.query("SELECT id, submitted_at, ref_code, lang, answers, location, lat, lon, loc_source FROM survey_responses WHERE ref_code = ANY($1::text[]) ORDER BY seq_id ASC", [codes]);
     return rows.map(r => ({
       id: r.id,
       at: r.submitted_at instanceof Date ? r.submitted_at.toISOString() : String(r.submitted_at),
       ref: r.ref_code,
       lang: r.lang,
       answers: r.answers,
-      ...(includeLocation ? { loc: r.location || "" } : {}),
+      ...(includeLocation ? { loc: r.location || "", lat: r.lat !== null && r.lat !== undefined ? Number(r.lat) : null, lon: r.lon !== null && r.lon !== undefined ? Number(r.lon) : null, locSource: r.loc_source || "" } : {}),
     }));
   }
 

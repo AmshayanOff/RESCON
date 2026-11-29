@@ -75,7 +75,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-he
 <section id="t_res" class="card" hidden><h2 id="rtitle">Responses</h2>
 <div class="toolbar"><select id="qrsel" aria-label="QR code"></select>
 <span class="seg"><button data-v="sum" class="on">Summary</button><button data-v="ind">Individual</button><button data-v="tab">Table</button></span>
-<button class="o sm" id="refresh">Refresh</button><button class="sm" id="csv">Download CSV</button></div>
+<button class="o sm" id="refresh">Refresh</button><button class="sm" id="csv">Download CSV</button><button class="sm" id="pdf">Download PDF</button></div>
 <div id="resbody"></div></section>
 
 <section id="t_qr" class="card" hidden><h2 id="qtitle">QR codes</h2><p class="muted" id="rnote"></p>
@@ -141,9 +141,11 @@ document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{view=b.datase
 $("qrsel").onchange=()=>{idx=0;draw()};$("refresh").onclick=loadRes;
 const has=v=>!(v===undefined||v===null||v===""||(Array.isArray(v)&&!v.length));
 const show1=v=>Array.isArray(v)?v.join("; "):v===true?"Yes":v===false?"No":v??"";
+const coordsOf=r=>(Number.isFinite(r.lat)&&Number.isFinite(r.lon))?r.lat.toFixed(6)+", "+r.lon.toFixed(6):"";
+const locHtmlOf=r=>{const c=coordsOf(r),parts=[];if(r.loc)parts.push(esc(r.loc));if(c)parts.push(`<a href="https://www.google.com/maps?q=${encodeURIComponent(r.lat+","+r.lon)}" target="_blank" rel="noopener">${esc(c)}</a>`);if(!parts.length)return"";return parts.join(" · ")+(r.locSource?` <span class="pill">${esc(r.locSource.toUpperCase())}</span>`:"")};
 function draw(){if(!D)return;const rs=rows();
  if(!rs.length){$("resbody").innerHTML="<p class='muted'>No responses yet.</p>";return}
- if(view==="sum"){let locHtml="";if(me.role==="admin"){const lc={};let ln=0;for(const r of rs){if(r.loc){lc[r.loc]=(lc[r.loc]||0)+1;ln++}}if(ln){const top=Object.entries(lc).sort((a,b)=>b[1]-a[1]);locHtml=`<div class="qcard"><h3>Detected locations (approximate)</h3><div class="muted">${ln} of ${rs.length} with location</div>`+top.map(([k,c])=>{const p=Math.round(c/ln*100);return `<div class="opt-row"><div class="l"><span>${esc(k)}</span><b>${c} (${p}%)</b></div><div class="bar"><span style="width:${p}%"></span></div></div>`}).join("")+`</div>`}}
+ if(view==="sum"){let locHtml="";if(me.role==="admin"){const lc={};let ln=0;for(const r of rs){const k=r.loc||coordsOf(r);if(k){lc[k]=(lc[k]||0)+1;ln++}}if(ln){const top=Object.entries(lc).sort((a,b)=>b[1]-a[1]);locHtml=`<div class="qcard"><h3>Detected locations</h3><div class="muted">${ln} of ${rs.length} with location</div>`+top.map(([k,c])=>{const p=Math.round(c/ln*100);return `<div class="opt-row"><div class="l"><span>${esc(k)}</span><b>${c} (${p}%)</b></div><div class="bar"><span style="width:${p}%"></span></div></div>`}).join("")+`</div>`}}
   $("resbody").innerHTML=`<div class="qcard"><div class="big">${rs.length}</div><div class="muted">response${rs.length===1?"":"s"}</div></div>`+locHtml+D.form.questions.map(q=>sumCard(q,rs)).join("");}
  else if(view==="ind")ind(rs);else tab(rs)}
 function sumCard(q,rs){const vals=rs.map(r=>r.answers[q.id]).filter(has),n=vals.length;
@@ -155,17 +157,27 @@ function sumCard(q,rs){const vals=rs.map(r=>r.answers[q.id]).filter(has),n=vals.
  else b="<ul>"+vals.slice(-50).reverse().map(v=>`<li>${esc(v)}</li>`).join("")+"</ul>"+(n>50?`<p class="muted">Showing the latest 50 of ${n}</p>`:"")||"";
  return `<div class="qcard"><h3>${esc(q.label)}</h3><div class="muted">${n} response${n===1?"":"s"}</div>${b}</div>`}
 function ind(rs){const r=rs[idx=Math.min(idx,rs.length-1)];
- const locTxt=me.role==="admin"&&r.loc?" \u00b7 "+esc(r.loc):"";
+ const lh=me.role==="admin"?locHtmlOf(r):"";
+ const locTxt=lh?" \u00b7 "+lh:"";
  $("resbody").innerHTML=`<div class="toolbar"><button class="o sm" id="pv">\u2190</button><b>Response ${idx+1} of ${rs.length}</b><button class="o sm" id="nx">\u2192</button><span class="muted">${esc(r.at.replace("T"," ").slice(0,16))} \u00b7 ${esc(nameOf(r.ref))} \u00b7 ${esc(r.lang)}${locTxt}</span></div>`+D.form.questions.map(q=>`<div class="qcard"><h3>${esc(q.label)}</h3><div>${has(r.answers[q.id])?esc(show1(r.answers[q.id])):"<span class='muted'>(no answer)</span>"}</div></div>`).join("");
  $("pv").onclick=()=>{idx=Math.max(0,idx-1);ind(rs)};$("nx").onclick=()=>{idx=Math.min(rs.length-1,idx+1);ind(rs)}}
 function tab(rs){const Q=D.form.questions,adm=me.role==="admin";
- $("resbody").innerHTML=`<div class="scroll"><table><tr><th>Submitted</th><th>QR</th><th>Lang</th>${adm?"<th>Location</th>":""}${Q.map(q=>`<th>${esc(q.label.slice(0,50))}</th>`).join("")}</tr>${rs.slice().reverse().map(x=>`<tr><td>${esc(x.at.replace("T"," ").slice(0,16))}</td><td>${esc(nameOf(x.ref))}</td><td>${esc(x.lang)}</td>${adm?`<td>${esc(x.loc||"")}</td>`:""}${Q.map(q=>`<td>${esc(show1(x.answers[q.id]))}</td>`).join("")}</tr>`).join("")}</table></div>`}
+ $("resbody").innerHTML=`<div class="scroll"><table><tr><th>Submitted</th><th>QR</th><th>Lang</th>${adm?"<th>Location</th><th>Coordinates</th>":""}${Q.map(q=>`<th>${esc(q.label.slice(0,50))}</th>`).join("")}</tr>${rs.slice().reverse().map(x=>{const c=coordsOf(x);const cmap=c?`<a href="https://www.google.com/maps?q=${encodeURIComponent(x.lat+","+x.lon)}" target="_blank" rel="noopener">${esc(c)}</a>${x.locSource?" ("+esc(x.locSource.toUpperCase())+")":""}`:"";return `<tr><td>${esc(x.at.replace("T"," ").slice(0,16))}</td><td>${esc(nameOf(x.ref))}</td><td>${esc(x.lang)}</td>${adm?`<td>${esc(x.loc||"")}</td><td>${cmap}</td>`:""}${Q.map(q=>`<td>${esc(show1(x.answers[q.id]))}</td>`).join("")}</tr>`}).join("")}</table></div>`}
 function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
 $("csv").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows(),adm=me.role==="admin";
  const safe=v=>{v=String(show1(v));if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
- const head=["Submitted","QR","QR code","Language",...(adm?["Location"]:[]),...Q.map(q=>q.label)];
- const lines=[head.map(safe).join(","),...rs.map(x=>[x.at,nameOf(x.ref),x.ref,x.lang,...(adm?[x.loc||""]:[]),...Q.map(q=>x.answers[q.id])].map(safe).join(","))];
+ const head=["Submitted","QR","QR code","Language",...(adm?["Location","Coordinates","Location source"]:[]),...Q.map(q=>q.label)];
+ const lines=[head.map(safe).join(","),...rs.map(x=>[x.at,nameOf(x.ref),x.ref,x.lang,...(adm?[x.loc||"",coordsOf(x),x.locSource||""]:[]),...Q.map(q=>x.answers[q.id])].map(safe).join(","))];
  dl(new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}),"survey-responses.csv")};
+$("pdf").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows(),adm=me.role==="admin";
+ if(!rs.length){alert("No responses to export.");return}
+ const qrFilter=$("qrsel").options[$("qrsel").selectedIndex]?.text||"All QR codes";
+ const sumHtml=Q.map(q=>sumCard(q,rs)).join("");
+ const indHtml=rs.map((r,i)=>{const c=coordsOf(r),locLine=adm&&(r.loc||c)?` · ${esc(r.loc||"")}${r.loc&&c?" ":""}${c?`(${esc(c)}${r.locSource?" "+esc(r.locSource.toUpperCase()):""})`:""}`:"";
+  return `<div class="rcard"><div class="rmeta"><b>Response #${i+1}</b> · ${esc(r.at.replace("T"," ").slice(0,16))} · ${esc(nameOf(r.ref))} · ${esc(r.lang)}${locLine}</div>${Q.map(q=>`<div class="qa"><b>${esc(q.label)}</b><div>${has(r.answers[q.id])?esc(show1(r.answers[q.id])):"<span class='muted'>(no answer)</span>"}</div></div>`).join("")}</div>`}).join("");
+ const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to save the PDF.");return}
+ w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>RESCON Survey Responses</title><style>body{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#0f2742;margin:24px;font-size:12px;line-height:1.45}h1{margin:0 0 4px;color:#0b2a4a;font-size:20px}h2{margin:20px 0 10px;color:#0b2a4a;font-size:15px;border-bottom:2px solid #1769aa;padding-bottom:4px}.muted{color:#5a6f87}.qcard,.rcard{border:1px solid #d5e2ef;border-radius:8px;padding:10px 12px;margin-bottom:10px;break-inside:avoid;page-break-inside:avoid}.qcard h3{margin:0 0 4px;font-size:12.5px;color:#0b2a4a}.opt-row{margin:5px 0}.opt-row .l{display:flex;justify-content:space-between;gap:8px}.bar{background:#e4eef8;height:7px;border-radius:99px;overflow:hidden;margin-top:2px}.bar span{display:block;height:100%;background:#1769aa}.rmeta{background:#eaf3fb;padding:6px 8px;border-radius:6px;margin-bottom:8px;font-size:11.5px}.qa{margin:5px 0;padding-bottom:4px;border-bottom:1px solid #eef4fa}.qa:last-child{border-bottom:0}.qa b{display:block;color:#1b3668;font-size:11.5px}@media print{body{margin:10mm}}</style></head><body><h1>RESCON — Healthcare Equity Survey Responses</h1><p class="muted">Filter: ${esc(qrFilter)} · Total responses: ${rs.length} · Exported: ${esc(new Date().toISOString().replace("T"," ").slice(0,16))} UTC</p><h2>Summary</h2>${sumHtml}<h2>Answered Forms (${rs.length})</h2>${indHtml}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+ w.document.close()};
 
 // ---------- QR codes ----------
 async function loadRefs(){const r=await api("/api/survey/referrals");if(!r.ok)return;const j=await r.json();R=j.referrals;curCode=j.currentCode||null;
@@ -177,14 +189,35 @@ function drawRefs(){const adm=me.role==="admin";
 ${adm&&r.code===curCode?'<div class="noprint" style="margin-bottom:6px"><span class="pill" style="background:#e9f8ee;color:#1b7f46">Active on website</span></div>':""}
 ${adm?`<label>Label</label><input data-i="${i}" data-f="name" value="${esc(r.name)}"><label>Subdomain code</label><input data-i="${i}" data-f="code" value="${esc(r.code)}"><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-i="${i}" data-f="active" ${r.active?"checked":""}> Active</label>`:`<b>${esc(r.name)}</b>`}
 <div class="qr" data-url="${esc(r.url||"")}">${r.svg||""}</div><div class="url">${esc(r.url||"")}</div><div class="muted">${r.responses||0} responses${adm&&r.employees&&r.employees.length?" \u00b7 "+esc(r.employees.join(", ")):""}</div>
-<p class="noprint">${r.svg?`<button class="o sm" data-svg="${i}">SVG</button> <button class="o sm" data-png="${i}">PNG</button> `:""}${adm?`<button class="d sm" data-del="${i}">Remove</button>`:""}</p></div>`).join("");
+<p class="noprint" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">${r.svg?`<button class="o sm" data-png="${i}">Download PNG</button><button class="o sm" data-svg="${i}">SVG</button><button class="sm" data-poster="${i}">Share Poster</button>`:""}${r.url?`<button class="o sm" data-copy="${i}">Copy Link</button>`:""}${adm?`<button class="d sm" data-del="${i}">Remove</button>`:""}</p></div>`).join("");
  document.querySelectorAll("#refs .qr").forEach(el=>{if(!el.innerHTML&&el.dataset.url&&window.QRCode){try{new QRCode(el,{text:el.dataset.url,width:180,height:180,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}})}
 $("refs").addEventListener("input",e=>{const d=e.target.dataset;if(d.i===undefined)return;R[d.i][d.f]=d.f==="active"?e.target.checked:(d.f==="code"?e.target.value.toLowerCase().trim():e.target.value);if(d.f==="active")e.target.closest(".ref").classList.toggle("off",!e.target.checked)});
 $("refs").addEventListener("click",e=>{const d=e.target.dataset;
  if(d.del!==undefined&&confirm("Remove this QR code? Its link stops working.")){R.splice(d.del,1);drawRefs()}
  if(d.svg!==undefined)dl(new Blob([R[d.svg].svg],{type:"image/svg+xml"}),R[d.svg].code+"-qr.svg");
- if(d.png!==undefined)png(R[d.png])});
+ if(d.png!==undefined)png(R[d.png]);
+ if(d.poster!==undefined)posterPng(R[d.poster]);
+ if(d.copy!==undefined){const u=R[d.copy].url;if(u&&navigator.clipboard)navigator.clipboard.writeText(u).then(()=>{e.target.textContent="Copied \u2713";setTimeout(()=>e.target.textContent="Copy Link",1500)})}});
 function png(r){const img=new Image();img.onload=()=>{const c=document.createElement("canvas");c.width=c.height=1000;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,1000,1000);x.drawImage(img,0,0,1000,1000);c.toBlob(b=>dl(b,r.code+"-qr.png"))};img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(r.svg)}
+function posterPng(r){
+ const qrImg=new Image(),phImg=new Image();
+ let done=0;const finish=()=>{if(++done<2)return;
+  const c=document.createElement("canvas");c.width=1200;c.height=1020;const x=c.getContext("2d");
+  x.fillStyle="#e8f1fb";x.fillRect(0,0,1200,1020);
+  x.fillStyle="#1b3668";x.fillRect(0,0,1200,190);
+  x.fillStyle="#ffffff";x.textAlign="center";x.font="bold 56px Inter,system-ui,sans-serif";x.fillText("YOUR VOICE MATTERS",600,92);
+  x.fillStyle="#d6e6fa";x.font="32px Inter,system-ui,sans-serif";x.fillText("Anonymous Health Equity Survey",600,148);
+  if(phImg.complete&&phImg.naturalWidth){x.drawImage(phImg,90,245,420,420)}else{x.fillStyle="#b7bdc4";x.fillRect(90,245,420,420)}
+  x.fillStyle="#ffffff";x.fillRect(670,245,440,440);x.drawImage(qrImg,690,265,400,400);
+  x.fillStyle="#1b3668";x.font="bold 28px Inter,system-ui,sans-serif";x.fillText("Prof. Kutty Selva Nandakumar",300,720);
+  x.fillStyle="#2c4260";x.font="23px Inter,system-ui,sans-serif";x.fillText("Docent, Karolinska Institute (from 2011)",300,758);x.fillText("Study director, RESCON",300,792);
+  x.fillStyle="#1b3668";x.font="bold 34px Inter,system-ui,sans-serif";x.fillText("SCAN TO TAKE PART",890,740);
+  x.fillStyle="#2c4260";x.font="24px Inter,system-ui,sans-serif";x.fillText("15 short questions  |  100% anonymous",890,782);x.fillText("Voluntary  |  Aggregated results only",890,818);
+  x.fillStyle="#1b3668";x.font="bold 30px Inter,system-ui,sans-serif";x.fillText("Independent study via RESCON",600,930);
+  c.toBlob(b=>dl(b,r.code+"-survey-poster.png"))};
+ qrImg.onload=finish;qrImg.onerror=finish;phImg.onload=finish;phImg.onerror=finish;
+ qrImg.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(r.svg);
+ phImg.src="../assets/nandakumar.jpg";}
 $("addR").onclick=()=>{R.push({code:"",name:"New QR",active:true,responses:0});drawRefs()};
 $("saveR").onclick=async()=>{const r=await api("/api/survey/referrals",J("PUT",{referrals:R.map(x=>({code:x.code,name:x.name,active:x.active}))}));const j=await r.json();$("rmsg").textContent=r.ok?"Saved \u2713":(j.error||"Save failed");if(r.ok)loadRefs()};
 $("setCur").onclick=async()=>{const code=$("curqr").value;$("curmsg").textContent="\u2026";const r=await api("/api/survey/current",J("PUT",{code}));const j=await r.json();$("curmsg").textContent=r.ok?"Updated \u2713":(j.error||"Failed");if(r.ok)loadRefs()};

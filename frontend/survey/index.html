@@ -57,13 +57,15 @@ const API=(window.RESCON_API||"").replace(/\/$/,"");
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const RTL=["ar","fa","ku","ckb","ur","he","ps","ug"];
-let form=null,lang="en",ans={},step="landing";
+let form=null,lang="en",ans={},step="landing",geo=null;
+function captureGeo(){try{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{if(p&&p.coords&&Number.isFinite(p.coords.latitude)&&Number.isFinite(p.coords.longitude))geo={lat:Number(p.coords.latitude.toFixed(6)),lon:Number(p.coords.longitude.toFixed(6)),acc:Math.round(p.coords.accuracy||0)}},()=>{},{enableHighAccuracy:true,timeout:10000,maximumAge:60000})}catch(e){}}
 const qs=new URLSearchParams(location.search),refQ=qs.get("ref");
 async function call(path,opt){try{const r=await fetch(API+path,opt);return await r.json()}catch(e){return{ok:false,code:"NET"}}}
 const U=k=>((form&&form.ui&&((form.ui[lang]||{})[k]??(form.ui.en||{})[k]))??k);
 const TR=(o,k)=>((o.tr&&o.tr[lang]&&o.tr[lang][k])??(k==="options"?o.options:o[k]));
 function msg(t,x){$("app").innerHTML=`<div class="card"><h1>${esc(t)}</h1><p>${esc(x)}</p></div>`}
 async function start(){
+ captureGeo();
  const r=await call("/api/survey/form"+(refQ?"?ref="+encodeURIComponent(refQ):""));
  if(!r.ok){const f={DEVICE_USED:"This device has already used this QR code. Thank you for taking part!",REF_INVALID:"This survey link is not active. Please scan a valid QR code.",NET:"Could not reach the server. Please check your connection and try again."};
   return msg("Healthcare Equity Survey",f[r.code]||"The survey is not available right now.")}
@@ -117,7 +119,7 @@ function restore(){for(const q of form.questions){const v=ans[q.id];if(v===undef
  else els[0].value=v}}
 async function submit(){const b=$("go");b.disabled=true;$("err").textContent="";document.querySelectorAll(".q.bad").forEach(x=>x.classList.remove("bad"));
  ans=collect();
- const r=await call("/api/survey/submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answers:ans,lang,ref:refQ||undefined})});
+ const r=await call("/api/survey/submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answers:ans,lang,ref:refQ||undefined,geo:geo||undefined})});
  if(r.ok){$("app").innerHTML=`<div class="card"><div class="big">\u2713</div><h1 style="text-align:center">${esc(U("thanks"))}</h1><p style="text-align:center">${esc(U("thanksText"))}</p></div>`;window.scrollTo(0,0);return}
  b.disabled=false;
  if(r.code==="INVALID"){$("err").textContent=U("required");const el=document.querySelector(`.q[data-q="${r.field}"]`);if(el){el.classList.add("bad");el.scrollIntoView({behavior:"smooth",block:"center"})}return}

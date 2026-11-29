@@ -67,16 +67,23 @@ input:focus,select:focus,textarea:focus{outline:2px solid #2f8fd855;border-color
 .av{width:96px;height:96px;border-radius:50%;margin:0 auto 10px;background:var(--soft);overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--blue);font-size:1.6rem;font-family:var(--serif)}.av img{width:100%;height:100%;object-fit:cover}
 .cta-band{background:linear-gradient(120deg,var(--navy),var(--blue));color:#fff;border-radius:20px;padding:clamp(22px,3vw,40px);display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--sh)}
 .cta-band h2{color:#fff;margin:0 0 4px}.cta-band p{margin:0;opacity:.9;max-width:62ch}
-.surv{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(20px,4vw,64px);align-items:center;background:var(--surf);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,4vw,56px);box-shadow:var(--sh)}
-.surv h2{font-size:clamp(1.7rem,3vw,2.6rem)}.surv .small{color:var(--muted);font-size:.9rem}
-.qrcard{text-align:center;background:linear-gradient(160deg,var(--soft),#fff);border:1px solid var(--line);border-radius:20px;padding:24px}
-.qrintro{max-width:760px;margin:0 auto 26px;text-align:center}.qrintro h2{font-size:clamp(1.7rem,3vw,2.6rem)}
-.steps{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}.steps div{background:var(--surf);border:1px solid var(--line);border-radius:99px;padding:8px 18px;font-size:.92rem;font-weight:500;box-shadow:var(--sh)}.steps b{display:inline-flex;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;align-items:center;justify-content:center;font-size:.8rem;margin-right:8px}
-.pick{background:var(--soft);border:1px solid #cfe1f2;border-radius:14px;padding:14px 18px;margin:16px auto 0;color:var(--navy);font-weight:500}
+.surv{max-width:860px;margin:0 auto;border-radius:20px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--sh);background:#e8f1fb}
+.surv-hd{background:#1b3668;color:#fff;text-align:center;padding:clamp(22px,3vw,34px) 20px}
+.surv-hd h2{color:#fff;margin:0;font-family:var(--sans);font-weight:800;font-size:clamp(1.6rem,3.4vw,2.6rem);letter-spacing:.03em;text-transform:uppercase}
+.surv-hd p{margin:8px 0 0;color:#d6e6fa;font-size:clamp(1rem,1.6vw,1.35rem);font-weight:400}
+.surv-bd{padding:clamp(22px,3.4vw,40px) clamp(18px,3.4vw,44px) clamp(20px,3vw,32px)}
+.surv-cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(22px,4vw,48px);align-items:start}
+.surv-col{display:flex;flex-direction:column;align-items:center;text-align:center}
+.surv-photo{width:min(290px,100%);aspect-ratio:1;background:#b7bdc4;overflow:hidden;border-radius:4px;box-shadow:0 4px 16px #0f274214}
+.surv-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.surv-qrbox{width:min(290px,100%);aspect-ratio:1;background:#fff;padding:14px;border-radius:4px;box-shadow:0 4px 16px #0f274214;display:flex;align-items:center;justify-content:center}
+.surv-qrbox svg,.surv-qrbox img,.surv-qrbox canvas{width:100%!important;height:100%!important}
+.surv-qrbox.swap{animation:swap .5s ease}@keyframes swap{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.surv-name{margin:16px 0 4px;color:#1b3668;font-family:var(--sans);font-weight:700;font-size:clamp(1.05rem,1.5vw,1.25rem)}
+.surv-scan{margin:16px 0 4px;color:#1b3668;font-family:var(--sans);font-weight:800;font-size:clamp(1.1rem,1.7vw,1.38rem);letter-spacing:.02em;text-transform:uppercase}
+.surv-sub{color:#2c4260;font-size:clamp(.88rem,1.15vw,1rem);line-height:1.55;margin:0}
+.surv-ft{text-align:center;margin-top:clamp(18px,2.8vw,28px);color:#1b3668;font-weight:700;font-size:clamp(1rem,1.4vw,1.2rem)}
 .langsel{width:auto;min-width:120px;padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:var(--soft);color:var(--navy);font-weight:600;font-size:.85rem;cursor:pointer}
-.qrnow{width:min(320px,70vw);aspect-ratio:1;margin:0 auto;background:#fff;border-radius:16px;padding:12px;box-shadow:0 8px 30px #0f274222;display:flex;align-items:center;justify-content:center}
-.qrnow svg,.qrnow img,.qrnow canvas{width:100%!important;height:100%!important}
-.qrnow.swap{animation:swap .5s ease}@keyframes swap{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
 [dir=rtl] .ddm{left:auto;right:0}[dir=rtl] .top nav a.cta{margin-left:0;margin-right:8px}[dir=rtl] .back::before{content:"\2192  "}
 [dir=rtl] #tside{right:auto;left:0;transform:translateX(-105%)}[dir=rtl] #tside.open{transform:none}[dir=rtl] .tsh{text-align:left}
 [dir=rtl] #panel{right:auto;left:0}[dir=rtl] .meta,[dir=rtl] .contact{text-align:right}
@@ -102,7 +109,8 @@ footer{flex-shrink:0;background:var(--navy);color:#c9d9ec;text-align:center;padd
 .mbtn{display:none;align-items:center;justify-content:center;width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--navy);font-size:1.3rem;line-height:1;cursor:pointer;padding:0}
 .top-r{display:flex;align-items:center;gap:8px;order:3}
 .top nav{order:2}
-@media(max-width:900px){.grid2,.profile,.surv{grid-template-columns:1fr}.photo{max-width:200px}}
+@media(max-width:900px){.grid2,.profile{grid-template-columns:1fr}.photo{max-width:200px}}
+@media(max-width:700px){.surv-cols{grid-template-columns:1fr;gap:28px}.surv-photo,.surv-qrbox{width:min(260px,82vw)}}
 @media(max-width:860px){
   .top{padding:10px var(--pad);gap:10px}
   .top-r{order:2}
@@ -123,9 +131,7 @@ footer{flex-shrink:0;background:var(--navy);color:#c9d9ec;text-align:center;padd
   .icons a{margin-left:0;margin-right:8px;width:40px;height:40px}
   .tool{flex-direction:column}.tool input,.tool select{width:100%;min-width:0}
   .cta-band{padding:20px;border-radius:16px}.cta-band .btn{width:100%;text-align:center}
-  .surv{padding:18px;border-radius:16px}
-  .steps{flex-direction:column;align-items:stretch;gap:8px}.steps div{border-radius:12px}
-  .qrnow{width:min(280px,78vw)}
+  .surv{border-radius:14px}
   .facts{grid-template-columns:1fr}
   .pub-ft{flex-direction:column;align-items:flex-start}
   #panel .card>div[style*="grid-template-columns"]{grid-template-columns:1fr!important}
@@ -162,10 +168,25 @@ footer{flex-shrink:0;background:var(--navy);color:#c9d9ec;text-align:center;padd
 <div class="tool"><input type="search" id="q" aria-label="Search"><select id="yr" aria-label="Year"></select></div>
 <div id="list"></div></section>
 <section data-v="news"><h2 data-i="h_news"></h2><div id="newslist" class="newsgrid"></div></section>
-<section data-v="survey"><div class="surv"><div class="qrintro" style="text-align:start;margin:0"><span class="eyebrow" data-i="cta_t"></span><h2 data-i="s_title"></h2><p data-i="s_text"></p>
-<div class="steps"><div><b>1</b><span data-i="s_st1"></span></div><div><b>2</b><span data-i="s_st2"></span></div><div><b>3</b><span data-i="s_st3"></span></div></div>
-<div class="pick" data-i="s_pick"></div></div>
-<div class="qrcard"><div id="qrnow" class="qrnow"></div><div class="qrcap" data-i="s_sc"></div><div class="err" id="qrerr"></div></div></div></section>
+<section data-v="survey"><div class="surv">
+<div class="surv-hd"><h2>YOUR VOICE MATTERS</h2><p>Anonymous Health Equity Survey</p></div>
+<div class="surv-bd">
+  <div class="surv-cols">
+    <div class="surv-col">
+      <div class="surv-photo" id="survphoto"><img src="assets/nandakumar.jpg" alt="Prof. Kutty Selva Nandakumar"></div>
+      <div class="surv-name" id="survname">Prof. Kutty Selva Nandakumar</div>
+      <p class="surv-sub">Docent, Karolinska Institute (from 2011)<br>Study director, RESCON</p>
+    </div>
+    <div class="surv-col">
+      <div id="qrnow" class="surv-qrbox"></div>
+      <div class="surv-scan">SCAN TO TAKE PART</div>
+      <p class="surv-sub">15 short questions &nbsp;|&nbsp; 100% anonymous<br>Voluntary &nbsp;|&nbsp; Aggregated results only</p>
+      <div class="err" id="qrerr" style="margin-top:8px"></div>
+    </div>
+  </div>
+  <div class="surv-ft">Independent study via RESCON</div>
+</div>
+</div></section>
 <section data-v="contact" class="panel"><h2 data-i="n_contact"></h2><p id="caddr"></p><p id="cmail"></p>
 <a class="btn" href="https://scholar.google.com/citations?user=hgd4sGQAAAAJ&amp;hl=en" target="_blank" rel="noopener">Google Scholar</a> <a class="btn o" href="https://www.linkedin.com/company/rescon-ab/" target="_blank" rel="noopener">LinkedIn</a></section>
 </main>
@@ -266,6 +287,7 @@ const fx=String(tr('facts')||"").split("\n").filter(l=>l.includes(":")).map(l=>{
 $('facts').innerHTML=fx;$('hfacts').innerHTML=fx;
 $('specs').innerHTML=String(tr('specs')||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join("");
 $('photo').innerHTML=s.photo?`<img src="${esc(A(s.photo))}" alt="">`:"";
+if($('survphoto')&&s.photo)$('survphoto').innerHTML=`<img src="${esc(A(s.photo))}" alt="${esc(s.aname||'Prof. Kutty Selva Nandakumar')}">`;
 $('aname').textContent=s.aname;$('frole').textContent=tr('frole')||"";$('atext').textContent=tr('atext');
 const fs=safe(s.fscholar);$('fscholar').hidden=!fs;if(fs)$('fscholar').href=fs;
 $('tgrid').innerHTML=S.team.map((m,i)=>`<div class="card tc" data-tm="${i}" tabindex="0" role="button"><div class="av">${m.photo?`<img src="${esc(A(m.photo))}" alt="">`:esc(ini(m.name))}</div><h3>${esc(m.name)}</h3><div class="meta">${esc(m.role)}</div></div>`).join("");

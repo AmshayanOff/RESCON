@@ -179,21 +179,52 @@ function formatLocParts(parts) {
   }
   return out.join(", ");
 }
-async function lookupLocation(req) {
+function parseCoord(v, min, max) {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? Number(n.toFixed(6)) : null;
+}
+async function reverseGeocode(lat, lon) {
   try {
-    // 1) Use reverse-proxy geo headers if already provided by edge/CDN (no external call needed).
+    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`, {
+      signal: AbortSignal.timeout(2000),
+      headers: { Accept: "application/json" },
+    });
+    if (!r.ok) return "";
+    const j = await r.json();
+    return formatLocParts([j.city || j.locality, j.principalSubdivision, j.countryName]);
+  } catch (e) {
+    return "";
+  }
+}
+async function lookupLocation(req, clientGeo) {
+  const gLat = clientGeo && typeof clientGeo === "object" ? parseCoord(clientGeo.lat, -90, 90) : null;
+  const gLon = clientGeo && typeof clientGeo === "object" ? parseCoord(clientGeo.lon, -180, 180) : null;
+
+  // 1) If device GPS coordinates were provided, resolve place name and store exact GPS coordinates.
+  if (gLat !== null && gLon !== null) {
+    const place = await reverseGeocode(gLat, gLon);
+    return { loc: place, lat: gLat, lon: gLon, source: "gps" };
+  }
+
+  try {
+    // 2) Use reverse-proxy geo headers if already provided by edge/CDN.
     const hCity = req.headers["x-vercel-ip-city"] ? decodeURIComponent(String(req.headers["x-vercel-ip-city"])) : "";
     const hReg = req.headers["x-vercel-ip-country-region"] || "";
     const hCtry = req.headers["x-vercel-ip-country"] || req.headers["cf-ipcountry"] || "";
-    if (hCity || hCtry) {
+    const hLat = parseCoord(req.headers["x-vercel-ip-latitude"], -90, 90);
+    const hLon = parseCoord(req.headers["x-vercel-ip-longitude"], -180, 180);
+    if (hCity || hCtry || (hLat !== null && hLon !== null)) {
       const fromHdr = formatLocParts([hCity, hReg, hCtry]);
-      if (fromHdr && fromHdr !== "XX") return fromHdr;
+      if ((fromHdr && fromHdr !== "XX") || (hLat !== null && hLon !== null)) {
+        return { loc: fromHdr !== "XX" ? fromHdr : "", lat: hLat, lon: hLon, source: "ip" };
+      }
     }
 
-    // 2) Fallback: coarse server-side IP geolocation (city/region/country). Raw IP is never stored.
+    // 3) Fallback: server-side IP geolocation (city/region/country + approx coordinates). Raw IP is never stored.
     let ip = String(req.ip || "").trim();
     if (ip.toLowerCase().startsWith("::ffff:")) ip = ip.slice(7);
-    if (isPrivateIp(ip)) return "";
+    if (isPrivateIp(ip)) return { loc: "", lat: null, lon: null, source: "" };
 
     const cached = locCache.get(ip);
     if (cached && cached.exp > Date.now()) return cached.val;
@@ -202,14 +233,21 @@ async function lookupLocation(req) {
       signal: AbortSignal.timeout(2500),
       headers: { Accept: "application/json" },
     });
-    if (!r.ok) return "";
+    if (!r.ok) return { loc: "", lat: null, lon: null, source: "" };
     const j = await r.json();
-    const val = j && j.success ? formatLocParts([j.city, j.region, j.country]) : "";
+    const val = j && j.success
+      ? {
+          loc: formatLocParts([j.city, j.region, j.country]),
+          lat: parseCoord(j.latitude, -90, 90),
+          lon: parseCoord(j.longitude, -180, 180),
+          source: "ip",
+        }
+      : { loc: "", lat: null, lon: null, source: "" };
     if (locCache.size > 500) locCache.clear();
     locCache.set(ip, { val, exp: Date.now() + 10 * 60 * 1000 });
     return val;
   } catch (e) {
-    return "";
+    return { loc: "", lat: null, lon: null, source: "" };
   }
 }
 
@@ -219,8 +257,8 @@ app.get("/api/survey/form", surveyLimiter, asyncHandler(async (req, res) => {
 }));
 app.post("/api/survey/submit", surveyLimiter, asyncHandler(async (req, res) => {
   const b = req.body || {};
-  const loc = await lookupLocation(req);
-  const r = await survey.submit(refFromReq(req), req.ip, b.answers, b.lang, loc);
+  const locInfo = await lookupLocation(req, b.geo);
+  const r = await survey.submit(refFromReq(req), req.ip, b.answers, b.lang, locInfo);
   res.status(status(r)).json(r);
 }));
 const qrCache = {};
