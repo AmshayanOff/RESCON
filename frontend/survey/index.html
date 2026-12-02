@@ -58,7 +58,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const RTL=["ar","fa","ku","ckb","ur","he","ps","ug"];
 let form=null,lang="en",ans={},step="landing",geo=null;
-function captureGeo(){try{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{if(p&&p.coords&&Number.isFinite(p.coords.latitude)&&Number.isFinite(p.coords.longitude))geo={lat:Number(p.coords.latitude.toFixed(6)),lon:Number(p.coords.longitude.toFixed(6)),acc:Math.round(p.coords.accuracy||0)}},()=>{},{enableHighAccuracy:true,timeout:10000,maximumAge:60000})}catch(e){}}
+function captureGeo(){try{if(!navigator.geolocation||!navigator.permissions||!navigator.permissions.query)return;navigator.permissions.query({name:"geolocation"}).then(st=>{if(st.state!=="granted")return;navigator.geolocation.getCurrentPosition(p=>{if(p&&p.coords&&Number.isFinite(p.coords.latitude)&&Number.isFinite(p.coords.longitude))geo={lat:Number(p.coords.latitude.toFixed(6)),lon:Number(p.coords.longitude.toFixed(6)),acc:Math.round(p.coords.accuracy||0)}},()=>{},{enableHighAccuracy:true,timeout:8000,maximumAge:60000})}).catch(()=>{})}catch(e){}}
 const qs=new URLSearchParams(location.search),refQ=qs.get("ref");
 async function call(path,opt){try{const r=await fetch(API+path,opt);return await r.json()}catch(e){return{ok:false,code:"NET"}}}
 const U=k=>((form&&form.ui&&((form.ui[lang]||{})[k]??(form.ui.en||{})[k]))??k);
