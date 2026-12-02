@@ -88,7 +88,7 @@ Many people share one public IP (mobile carriers, offices, Wi-Fi), so some real 
    If different, set `TRUST_PROXY_HOPS=2`.
 
 ### Languages (whole system)
-English, Tamil (தமிழ்), Swedish, French, Spanish, German, Arabic (العربية, right-to-left) and Sinhala (සිංහල):
+English, Tamil (தமிழ்), Hindi (हिन्दी), Swedish, French, Spanish, German, Arabic (العربية, right-to-left) and Sinhala (සිංහල):
 - **Main website:** language dropdown in the top bar (all pages, menu, company text). Texts you edit in the admin panel
   are shown as written in every language; the built-in default texts are translated. Files: `frontend/lang-main.js`.
 - **Survey form:** language dropdown on the survey page (landing page, privacy text, all 16 questions and answers).

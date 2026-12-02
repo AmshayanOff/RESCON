@@ -50,7 +50,7 @@ const DEFAULT_FORM = {
 };
 
 // ----- all survey languages, in the order shown to visitors -----
-const LANG_ORDER = [["en", "English"], ["ta", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd"], ["sv", "Svenska"], ["fr", "Fran\u00e7ais"], ["es", "Espa\u00f1ol"], ["de", "Deutsch"], ["ar", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"], ["si", "\u0dc3\u0dd2\u0d82\u0dc4\u0dbd"]];
+const LANG_ORDER = [["en", "English"], ["ta", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd"], ["hi", "\u0939\u093f\u0928\u094d\u0926\u0940"], ["sv", "Svenska"], ["fr", "Fran\u00e7ais"], ["es", "Espa\u00f1ol"], ["de", "Deutsch"], ["ar", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"], ["si", "\u0dc3\u0dd2\u0d82\u0dc4\u0dbd"]];
 (function addTranslations() {
   const T = require("./translations");
   DEFAULT_FORM.langs = LANG_ORDER.map(([code, name]) => ({ code, name }));
@@ -298,12 +298,41 @@ function createSurvey(opts) {
     });
   }
 
+  function mergeMissingDefaultLangs(form) {
+    if (!isObj(form) || !Array.isArray(form.langs)) return false;
+    let changed = false;
+    form.ui = isObj(form.ui) ? form.ui : {};
+    form.tr = isObj(form.tr) ? form.tr : {};
+    const defQById = new Map(DEFAULT_FORM.questions.map(q => [q.id, q]));
+    for (const dl of DEFAULT_FORM.langs) {
+      if (form.langs.some(l => l.code === dl.code)) continue;
+      form.langs.push({ code: dl.code, name: dl.name });
+      if (DEFAULT_FORM.ui[dl.code]) form.ui[dl.code] = DEFAULT_FORM.ui[dl.code];
+      if (DEFAULT_FORM.tr[dl.code]) form.tr[dl.code] = DEFAULT_FORM.tr[dl.code];
+      for (const q of form.questions || []) {
+        const dq = defQById.get(q.id);
+        const dt = dq && dq.tr && dq.tr[dl.code];
+        if (!dt) continue;
+        if (dt.options && (!Array.isArray(q.options) || dt.options.length !== q.options.length)) continue;
+        q.tr = isObj(q.tr) ? q.tr : {};
+        q.tr[dl.code] = dt;
+      }
+      changed = true;
+    }
+    return changed;
+  }
+
   async function init() {
     if (!isPg) {
       loadFileState();
+      if (mergeMissingDefaultLangs(st.form)) saveFileState();
       return;
     }
     await migrateLocalSurveyIfEmpty();
+    const curForm = await pgGetConfig(db, "form", null);
+    if (curForm && mergeMissingDefaultLangs(curForm)) {
+      await pgSetConfig(db, "form", curForm);
+    }
     // Ensure rotation & referrals exist even if survey_config only had 'form'
     const rot = await pgGetConfig(db, "rotation", null);
     if (!rot) await pgSetConfig(db, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "", activeQr: "qr01" });
