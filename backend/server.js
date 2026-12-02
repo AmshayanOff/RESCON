@@ -327,11 +327,10 @@ app.put("/api/survey/current", requireAdmin, asyncHandler(async (req, res) => {
 // Responses: the filtering happens HERE on the server, so an employee can never receive other QR codes' data
 app.get("/api/survey/responses", requireStaff, asyncHandler(async (req, res) => {
   const mine = req.staff.qrs;
-  const isAdmin = req.staff.role === "admin";
   const [form, referrals, responses] = await Promise.all([
     survey.getForm(),
     survey.getReferrals(),
-    survey.responsesFor(mine, isAdmin),
+    survey.responsesFor(mine, true),
   ]);
   res.json({ role: req.staff.role, form, referrals: referrals.filter(r => mine === null || mine.includes(r.code)), responses });
 }));

@@ -65,7 +65,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-he
 <header><b>RESCON Survey dashboard</b><span><select id="dlang" class="dl" aria-label="Language"></select> <span class="who" id="who"></span> <a href="../">← Main website</a></span></header>
 <main>
 <div id="login" class="card" style="max-width:400px;margin:40px auto" hidden>
-<h2>Staff login</h2><p class="muted">For RESCON administrators and employees.</p><label>Email</label><input id="le" type="email" autocomplete="username">
+<h2>Staff login</h2><p class="muted">For RESCON administrators and employees.</p><label>Username or Email</label><input id="le" type="text" autocomplete="username">
 <label>Password</label><input id="lp" type="password" autocomplete="current-password">
 <p><button id="lgo">Log in</button> <span id="lmsg" class="muted"></span></p></div>
 
@@ -87,7 +87,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-he
 <section id="t_emp" class="card" hidden><h2>Employee logins</h2>
 <p class="muted">Create a login for each employee and choose which QR codes they own. An employee sees only the responses that came through their own QR codes. The admin sees everything.</p>
 <div class="ucard" id="newu"><b>Create a new login</b>
-<div class="g2"><div><label>Name</label><input id="un"></div><div><label>Email (used to log in)</label><input id="ue" type="email"></div></div>
+<div class="g2"><div><label>Name</label><input id="un"></div><div><label>Username or Email (used to log in)</label><input id="ue" type="text" placeholder="e.g. anna or anna@rescon.se"></div></div>
 <div><label>Temporary password (min. 8 characters)</label><div style="display:flex;gap:8px"><input id="up" type="text" autocomplete="off"><button class="o" id="gen" type="button">Generate</button></div></div>
 <div><label>QR codes this employee owns</label><div class="qchk" id="uq"></div></div>
 <div><button id="mkuser">Create login</button> <span class="muted" id="umsg"></span></div><div id="ucreated"></div></div>
@@ -145,7 +145,7 @@ const coordsOf=r=>(Number.isFinite(r.lat)&&Number.isFinite(r.lon))?r.lat.toFixed
 const locHtmlOf=r=>{const c=coordsOf(r),parts=[];if(r.loc)parts.push(esc(r.loc));if(c)parts.push(`<a href="https://www.google.com/maps?q=${encodeURIComponent(r.lat+","+r.lon)}" target="_blank" rel="noopener">${esc(c)}</a>`);if(!parts.length)return"";return parts.join(" · ")+(r.locSource?` <span class="pill">${esc(r.locSource.toUpperCase())}</span>`:"")};
 function draw(){if(!D)return;const rs=rows();
  if(!rs.length){$("resbody").innerHTML="<p class='muted'>No responses yet.</p>";return}
- if(view==="sum"){let locHtml="";if(me.role==="admin"){const lc={};let ln=0;for(const r of rs){const k=r.loc||coordsOf(r);if(k){lc[k]=(lc[k]||0)+1;ln++}}if(ln){const top=Object.entries(lc).sort((a,b)=>b[1]-a[1]);locHtml=`<div class="qcard"><h3>Detected locations</h3><div class="muted">${ln} of ${rs.length} with location</div>`+top.map(([k,c])=>{const p=Math.round(c/ln*100);return `<div class="opt-row"><div class="l"><span>${esc(k)}</span><b>${c} (${p}%)</b></div><div class="bar"><span style="width:${p}%"></span></div></div>`}).join("")+`</div>`}}
+ if(view==="sum"){let locHtml="";const lc={};let ln=0;for(const r of rs){const k=r.loc||coordsOf(r);if(k){lc[k]=(lc[k]||0)+1;ln++}}if(ln){const top=Object.entries(lc).sort((a,b)=>b[1]-a[1]);locHtml=`<div class="qcard"><h3>Detected locations</h3><div class="muted">${ln} of ${rs.length} with location</div>`+top.map(([k,c])=>{const p=Math.round(c/ln*100);return `<div class="opt-row"><div class="l"><span>${esc(k)}</span><b>${c} (${p}%)</b></div><div class="bar"><span style="width:${p}%"></span></div></div>`}).join("")+`</div>`}
   $("resbody").innerHTML=`<div class="qcard"><div class="big">${rs.length}</div><div class="muted">response${rs.length===1?"":"s"}</div></div>`+locHtml+D.form.questions.map(q=>sumCard(q,rs)).join("");}
  else if(view==="ind")ind(rs);else tab(rs)}
 function sumCard(q,rs){const vals=rs.map(r=>r.answers[q.id]).filter(has),n=vals.length;
@@ -157,23 +157,23 @@ function sumCard(q,rs){const vals=rs.map(r=>r.answers[q.id]).filter(has),n=vals.
  else b="<ul>"+vals.slice(-50).reverse().map(v=>`<li>${esc(v)}</li>`).join("")+"</ul>"+(n>50?`<p class="muted">Showing the latest 50 of ${n}</p>`:"")||"";
  return `<div class="qcard"><h3>${esc(q.label)}</h3><div class="muted">${n} response${n===1?"":"s"}</div>${b}</div>`}
 function ind(rs){const r=rs[idx=Math.min(idx,rs.length-1)];
- const lh=me.role==="admin"?locHtmlOf(r):"";
+ const lh=locHtmlOf(r);
  const locTxt=lh?" \u00b7 "+lh:"";
  $("resbody").innerHTML=`<div class="toolbar"><button class="o sm" id="pv">\u2190</button><b>Response ${idx+1} of ${rs.length}</b><button class="o sm" id="nx">\u2192</button><span class="muted">${esc(r.at.replace("T"," ").slice(0,16))} \u00b7 ${esc(nameOf(r.ref))} \u00b7 ${esc(r.lang)}${locTxt}</span></div>`+D.form.questions.map(q=>`<div class="qcard"><h3>${esc(q.label)}</h3><div>${has(r.answers[q.id])?esc(show1(r.answers[q.id])):"<span class='muted'>(no answer)</span>"}</div></div>`).join("");
  $("pv").onclick=()=>{idx=Math.max(0,idx-1);ind(rs)};$("nx").onclick=()=>{idx=Math.min(rs.length-1,idx+1);ind(rs)}}
-function tab(rs){const Q=D.form.questions,adm=me.role==="admin";
- $("resbody").innerHTML=`<div class="scroll"><table><tr><th>Submitted</th><th>QR</th><th>Lang</th>${adm?"<th>Location</th><th>Coordinates</th>":""}${Q.map(q=>`<th>${esc(q.label.slice(0,50))}</th>`).join("")}</tr>${rs.slice().reverse().map(x=>{const c=coordsOf(x);const cmap=c?`<a href="https://www.google.com/maps?q=${encodeURIComponent(x.lat+","+x.lon)}" target="_blank" rel="noopener">${esc(c)}</a>${x.locSource?" ("+esc(x.locSource.toUpperCase())+")":""}`:"";return `<tr><td>${esc(x.at.replace("T"," ").slice(0,16))}</td><td>${esc(nameOf(x.ref))}</td><td>${esc(x.lang)}</td>${adm?`<td>${esc(x.loc||"")}</td><td>${cmap}</td>`:""}${Q.map(q=>`<td>${esc(show1(x.answers[q.id]))}</td>`).join("")}</tr>`}).join("")}</table></div>`}
+function tab(rs){const Q=D.form.questions;
+ $("resbody").innerHTML=`<div class="scroll"><table><tr><th>Submitted</th><th>QR</th><th>Lang</th><th>Location</th><th>Coordinates</th>${Q.map(q=>`<th>${esc(q.label.slice(0,50))}</th>`).join("")}</tr>${rs.slice().reverse().map(x=>{const c=coordsOf(x);const cmap=c?`<a href="https://www.google.com/maps?q=${encodeURIComponent(x.lat+","+x.lon)}" target="_blank" rel="noopener">${esc(c)}</a>${x.locSource?" ("+esc(x.locSource.toUpperCase())+")":""}`:"";return `<tr><td>${esc(x.at.replace("T"," ").slice(0,16))}</td><td>${esc(nameOf(x.ref))}</td><td>${esc(x.lang)}</td><td>${esc(x.loc||"")}</td><td>${cmap}</td>${Q.map(q=>`<td>${esc(show1(x.answers[q.id]))}</td>`).join("")}</tr>`}).join("")}</table></div>`}
 function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
-$("csv").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows(),adm=me.role==="admin";
+$("csv").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows();
  const safe=v=>{v=String(show1(v));if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
- const head=["Submitted","QR","QR code","Language",...(adm?["Location","Coordinates","Location source"]:[]),...Q.map(q=>q.label)];
- const lines=[head.map(safe).join(","),...rs.map(x=>[x.at,nameOf(x.ref),x.ref,x.lang,...(adm?[x.loc||"",coordsOf(x),x.locSource||""]:[]),...Q.map(q=>x.answers[q.id])].map(safe).join(","))];
+ const head=["Submitted","QR","QR code","Language","Location","Coordinates","Location source",...Q.map(q=>q.label)];
+ const lines=[head.map(safe).join(","),...rs.map(x=>[x.at,nameOf(x.ref),x.ref,x.lang,x.loc||"",coordsOf(x),x.locSource||"",...Q.map(q=>x.answers[q.id])].map(safe).join(","))];
  dl(new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}),"survey-responses.csv")};
-$("pdf").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows(),adm=me.role==="admin";
+$("pdf").onclick=()=>{if(!D)return;const Q=D.form.questions,rs=rows();
  if(!rs.length){alert("No responses to export.");return}
  const qrFilter=$("qrsel").options[$("qrsel").selectedIndex]?.text||"All QR codes";
  const sumHtml=Q.map(q=>sumCard(q,rs)).join("");
- const indHtml=rs.map((r,i)=>{const c=coordsOf(r),locLine=adm&&(r.loc||c)?` · ${esc(r.loc||"")}${r.loc&&c?" ":""}${c?`(${esc(c)}${r.locSource?" "+esc(r.locSource.toUpperCase()):""})`:""}`:"";
+ const indHtml=rs.map((r,i)=>{const c=coordsOf(r),locLine=(r.loc||c)?` · ${esc(r.loc||"")}${r.loc&&c?" ":""}${c?`(${esc(c)}${r.locSource?" "+esc(r.locSource.toUpperCase()):""})`:""}`:"";
   return `<div class="rcard"><div class="rmeta"><b>Response #${i+1}</b> · ${esc(r.at.replace("T"," ").slice(0,16))} · ${esc(nameOf(r.ref))} · ${esc(r.lang)}${locLine}</div>${Q.map(q=>`<div class="qa"><b>${esc(q.label)}</b><div>${has(r.answers[q.id])?esc(show1(r.answers[q.id])):"<span class='muted'>(no answer)</span>"}</div></div>`).join("")}</div>`}).join("");
  const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to save the PDF.");return}
  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>RESCON Survey Responses</title><style>body{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#0f2742;margin:24px;font-size:12px;line-height:1.45}h1{margin:0 0 4px;color:#0b2a4a;font-size:20px}h2{margin:20px 0 10px;color:#0b2a4a;font-size:15px;border-bottom:2px solid #1769aa;padding-bottom:4px}.muted{color:#5a6f87}.qcard,.rcard{border:1px solid #d5e2ef;border-radius:8px;padding:10px 12px;margin-bottom:10px;break-inside:avoid;page-break-inside:avoid}.qcard h3{margin:0 0 4px;font-size:12.5px;color:#0b2a4a}.opt-row{margin:5px 0}.opt-row .l{display:flex;justify-content:space-between;gap:8px}.bar{background:#e4eef8;height:7px;border-radius:99px;overflow:hidden;margin-top:2px}.bar span{display:block;height:100%;background:#1769aa}.rmeta{background:#eaf3fb;padding:6px 8px;border-radius:6px;margin-bottom:8px;font-size:11.5px}.qa{margin:5px 0;padding-bottom:4px;border-bottom:1px solid #eef4fa}.qa:last-child{border-bottom:0}.qa b{display:block;color:#1b3668;font-size:11.5px}@media print{body{margin:10mm}}</style></head><body><h1>RESCON — Healthcare Equity Survey Responses</h1><p class="muted">Filter: ${esc(qrFilter)} · Total responses: ${rs.length} · Exported: ${esc(new Date().toISOString().replace("T"," ").slice(0,16))} UTC</p><h2>Summary</h2>${sumHtml}<h2>Answered Forms (${rs.length})</h2>${indHtml}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
@@ -237,7 +237,10 @@ $("gen").onclick=()=>{$("up").value=rpw()};
 $("mkuser").onclick=async()=>{const body={name:$("un").value.trim(),email:$("ue").value.trim(),password:$("up").value,qrs:[...document.querySelectorAll(".nq:checked")].map(x=>x.value)};
  const r=await api("/api/survey/users",J("POST",body));const j=await r.json();
  if(!r.ok){$("umsg").textContent=j.error||"Could not create";return}
- $("umsg").textContent="";$("ucreated").innerHTML=`<div class="ok"><b>Login created.</b> Give these details to ${esc(body.name)} (the password is not shown again):<br>Login page: <b>${esc(location.origin+location.pathname)}</b><br>Email: <b>${esc(body.email)}</b><br>Password: <b>${esc(body.password)}</b></div>`;
+ $("umsg").textContent="";const loginUrl=location.origin+location.pathname;
+ const shareText=`RESCON Survey Dashboard Login\nLogin page: ${loginUrl}\nUsername: ${body.email}\nPassword: ${body.password}`;
+ $("ucreated").innerHTML=`<div class="ok"><b>Login created.</b> Give these details to ${esc(body.name)} (the password is not shown again):<br>Login page: <b>${esc(loginUrl)}</b><br>Username / Email: <b>${esc(body.email)}</b><br>Password: <b>${esc(body.password)}</b><div style="margin-top:8px"><button class="o sm" id="cpcred" type="button">Copy login details</button></div></div>`;
+ $("cpcred").onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(shareText).then(()=>{$("cpcred").textContent="Copied \u2713"})};
  $("un").value=$("ue").value=$("up").value="";document.querySelectorAll(".nq").forEach(x=>x.checked=false);loadUsers()};
 $("users").addEventListener("click",async e=>{const c=e.target.closest(".ucard");if(!c)return;const id=c.dataset.id,msg=c.querySelector("[data-msg]");
  if(e.target.dataset.save!==undefined){const b={name:c.querySelector('[data-f="name"]').value,qrs:[...c.querySelectorAll("[data-q]:checked")].map(x=>x.dataset.q),active:c.querySelector('[data-f="active"]').checked,password:c.querySelector('[data-f="password"]').value};

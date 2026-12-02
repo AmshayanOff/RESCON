@@ -539,13 +539,15 @@ function createSurvey(opts) {
 
   async function addUser({ email, name, hash, qrs }) {
     email = String(email || "").trim().toLowerCase();
-    if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) return { ok: false, error: "Enter a valid email address" };
+    const isEmail = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email);
+    const isUsername = /^[a-z0-9][a-z0-9._-]{2,63}$/.test(email);
+    if (!isEmail && !isUsername) return { ok: false, error: "Enter a valid username (min. 3 letters/numbers) or email address" };
     const referrals = await getReferrals();
     const e = checkUserFields(name, qrs, referrals);
     if (e) return { ok: false, error: e };
 
     if (!isPg) {
-      if (st.users.some(u => u.email === email)) return { ok: false, error: "That email already has a login" };
+      if (st.users.some(u => u.email === email)) return { ok: false, error: "That username or email already has a login" };
       const u = { id: crypto.randomBytes(8).toString("hex"), email, name: name.trim(), hash, qrs: [...new Set(qrs)], active: true, createdAt: new Date().toISOString() };
       st.users.push(u);
       saveFileState();
@@ -560,7 +562,7 @@ function createSurvey(opts) {
       );
       return { ok: true, id };
     } catch (err) {
-      if (err.code === "23505") return { ok: false, error: "That email already has a login" };
+      if (err.code === "23505") return { ok: false, error: "That username or email already has a login" };
       throw err;
     }
   }
