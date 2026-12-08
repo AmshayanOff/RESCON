@@ -135,7 +135,7 @@ const survey = createSurvey({
   secret: process.env.IP_SALT || JWT_SECRET,
   maxPerIp: Number(process.env.MAX_RESPONSES_PER_IP) || 1,
   rotateMs: (Number(process.env.QR_ROTATE_SECONDS) || 0) * 1000, // 0 = change only after a scan
-  scope: process.env.LIMIT_SCOPE === "global" ? "global" : "qr", // "qr": a device may use each QR code once in its life; "global": once across all QR codes
+  scope: "qr", // each device may scan all QR codes, 1 time per QR code
   windowMs: process.env.IP_WINDOW_HOURS === undefined ? 0 : Number(process.env.IP_WINDOW_HOURS) * 3600 * 1000, // 0 = for life
 });
 const surveyLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
@@ -178,6 +178,25 @@ function formatLocParts(parts) {
     if (s && !out.some(x => x.toLowerCase() === s.toLowerCase())) out.push(s);
   }
   return out.join(", ");
+}
+function cleanIpStr(raw) {
+  let s = String(raw || "").trim();
+  if (s.toLowerCase().startsWith("::ffff:")) s = s.slice(7);
+  return s;
+}
+function clientIp(req) {
+  for (const h of [req.headers["cf-connecting-ip"], req.headers["true-client-ip"]]) {
+    const ip = cleanIpStr(h);
+    if (ip && !isPrivateIp(ip)) return ip;
+  }
+  const xff = req.headers["x-forwarded-for"];
+  if (xff) {
+    const list = String(xff).split(",").map(cleanIpStr).filter(Boolean);
+    const pub = list.find(ip => !isPrivateIp(ip));
+    if (pub) return pub;
+    if (list[0]) return list[0];
+  }
+  return cleanIpStr(req.ip);
 }
 function parseCoord(v, min, max) {
   if (v === undefined || v === null || v === "") return null;
@@ -222,8 +241,7 @@ async function lookupLocation(req, clientGeo) {
     }
 
     // 3) Fallback: server-side IP geolocation (city/region/country + approx coordinates). Raw IP is never stored.
-    let ip = String(req.ip || "").trim();
-    if (ip.toLowerCase().startsWith("::ffff:")) ip = ip.slice(7);
+    const ip = clientIp(req);
     if (isPrivateIp(ip)) return { loc: "", lat: null, lon: null, source: "" };
 
     const cached = locCache.get(ip);
@@ -252,13 +270,13 @@ async function lookupLocation(req, clientGeo) {
 }
 
 app.get("/api/survey/form", surveyLimiter, asyncHandler(async (req, res) => {
-  const r = await survey.check(refFromReq(req), req.ip);
+  const r = await survey.check(refFromReq(req), clientIp(req));
   res.set("Cache-Control", "no-store").status(status(r)).json(r);
 }));
 app.post("/api/survey/submit", surveyLimiter, asyncHandler(async (req, res) => {
   const b = req.body || {};
   const locInfo = await lookupLocation(req, b.geo);
-  const r = await survey.submit(refFromReq(req), req.ip, b.answers, b.lang, locInfo);
+  const r = await survey.submit(refFromReq(req), clientIp(req), b.answers, b.lang, locInfo);
   res.status(status(r)).json(r);
 }));
 const qrCache = {};
@@ -300,7 +318,7 @@ app.get("/api/survey/current", surveyLimiter, asyncHandler(async (req, res) => {
   const url = qrUrl(c.code);
   res.set("Cache-Control", "no-store").json({ id: c.code + ":" + c.seq, url, svg: await qrSvg(url) });
 }));
-app.get("/api/survey/myip", (req, res) => res.json({ ip: req.ip, forwarded: req.headers["x-forwarded-for"] || null, origin: req.headers.origin || null }));
+app.get("/api/survey/myip", (req, res) => res.json({ ip: clientIp(req), rawIp: req.ip, forwarded: req.headers["x-forwarded-for"] || null, origin: req.headers.origin || null }));
 
 // ---- staff (admin + employees) ----
 app.get("/api/survey/me", requireStaff, (req, res) => res.json({ role: req.staff.role, name: req.staff.name, email: req.staff.email || null, qrs: req.staff.qrs }));
