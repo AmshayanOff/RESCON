@@ -130,8 +130,11 @@ function createDb({ databaseUrl, directDatabaseUrl, dataDir, uploadDir, siteFile
         code TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         active BOOLEAN NOT NULL DEFAULT TRUE,
+        multi BOOLEAN DEFAULT FALSE,
         sort_order INT NOT NULL DEFAULT 0
       );
+
+      ALTER TABLE survey_referrals ADD COLUMN IF NOT EXISTS multi BOOLEAN;
 
       CREATE TABLE IF NOT EXISTS survey_users (
         id TEXT PRIMARY KEY,

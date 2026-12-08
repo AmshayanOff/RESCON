@@ -66,7 +66,11 @@ const LANG_ORDER = [["en", "English"], ["ta", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd"],
   }
 })();
 
-const DEFAULT_REFS = Array.from({ length: 12 }, (_, i) => ({ code: "qr" + String(i + 1).padStart(2, "0"), name: "QR " + (i + 1), active: true }));
+const MULTI_SCAN_DEFAULTS = new Set(["qr2", "qr02", "qr8", "qr08", "qr9", "qr09"]);
+const DEFAULT_REFS = Array.from({ length: 12 }, (_, i) => {
+  const code = "qr" + String(i + 1).padStart(2, "0");
+  return { code, name: "QR " + (i + 1), active: true, multi: MULTI_SCAN_DEFAULTS.has(code) };
+});
 
 // IPv4 as is; IPv6 reduced to its /64 prefix (devices rotate the rest of the address).
 function normIp(ip) {
@@ -235,7 +239,7 @@ function createSurvey(opts) {
     );
   }
   async function pgGetReferrals(q) {
-    const { rows } = await q.query("SELECT code, name, active FROM survey_referrals ORDER BY sort_order ASC, code ASC");
+    const { rows } = await q.query("SELECT code, name, active, COALESCE(multi, FALSE) AS multi FROM survey_referrals ORDER BY sort_order ASC, code ASC");
     return rows;
   }
   async function pgSaveReferrals(q, list) {
@@ -243,8 +247,8 @@ function createSurvey(opts) {
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
       await q.query(
-        "INSERT INTO survey_referrals (code, name, active, sort_order) VALUES ($1, $2, $3, $4)",
-        [r.code, r.name, r.active !== false, i]
+        "INSERT INTO survey_referrals (code, name, active, multi, sort_order) VALUES ($1, $2, $3, $4, $5)",
+        [r.code, r.name, r.active !== false, Boolean(r.multi), i]
       );
     }
   }
@@ -325,7 +329,14 @@ function createSurvey(opts) {
   async function init() {
     if (!isPg) {
       loadFileState();
-      if (mergeMissingDefaultLangs(st.form)) saveFileState();
+      let changed = mergeMissingDefaultLangs(st.form);
+      for (const r of st.referrals || []) {
+        if (r.multi === undefined) {
+          r.multi = MULTI_SCAN_DEFAULTS.has(r.code);
+          changed = true;
+        }
+      }
+      if (changed) saveFileState();
       return;
     }
     await migrateLocalSurveyIfEmpty();
@@ -337,6 +348,10 @@ function createSurvey(opts) {
     const rot = await pgGetConfig(db, "rotation", null);
     if (!rot) await pgSetConfig(db, "rotation", { cursor: 0, cursorAt: now(), seq: 1, lastAdv: "", activeQr: "qr01" });
     else if (!rot.activeQr) await pgSetConfig(db, "rotation", { ...rot, activeQr: "qr01" });
+    await db.query(
+      "UPDATE survey_referrals SET multi = (code IN ('qr2', 'qr02', 'qr8', 'qr08', 'qr9', 'qr09')) WHERE multi IS NULL"
+    );
+    await db.query("ALTER TABLE survey_referrals ALTER COLUMN multi SET DEFAULT FALSE");
     const refs = await pgGetReferrals(db);
     if (!refs.length) await pgSaveReferrals(db, DEFAULT_REFS);
   }
@@ -346,17 +361,17 @@ function createSurvey(opts) {
       const r = fileRefOf(code);
       if (!r || !r.active) return { ok: false, code: "REF_INVALID" };
       const ipH = H(normIp(ip));
-      if (fileRecent(keyOf(ipH, code)) >= maxPerIp) return { ok: false, code: "DEVICE_USED" };
-      return { ok: true, form: st.form, ipH };
+      if (!r.multi && fileRecent(keyOf(ipH, code)) >= maxPerIp) return { ok: false, code: "DEVICE_USED" };
+      return { ok: true, form: st.form, ipH, multi: Boolean(r.multi) };
     }
     const r = code
-      ? (await q.query("SELECT code, name, active FROM survey_referrals WHERE code = $1", [code])).rows[0]
+      ? (await q.query("SELECT code, name, active, COALESCE(multi, FALSE) AS multi FROM survey_referrals WHERE code = $1", [code])).rows[0]
       : directRef;
     if (!r || !r.active) return { ok: false, code: "REF_INVALID" };
     const ipH = H(normIp(ip));
-    if ((await pgRecent(q, keyOf(ipH, code))) >= maxPerIp) return { ok: false, code: "DEVICE_USED" };
+    if (!r.multi && (await pgRecent(q, keyOf(ipH, code))) >= maxPerIp) return { ok: false, code: "DEVICE_USED" };
     const form = await pgGetConfig(q, "form", DEFAULT_FORM);
-    return { ok: true, form, ipH };
+    return { ok: true, form, ipH, multi: Boolean(r.multi) };
   }
 
   function pickActiveQr(actives, activeQr) {
@@ -419,7 +434,7 @@ function createSurvey(opts) {
       const v = validateAnswers(st.form, answers);
       if (v.error) return { ok: false, code: "INVALID", field: v.error };
       const key = keyOf(c.ipH, code);
-      (st.submits[key] = st.submits[key] || []).push(now());
+      if (!c.multi) (st.submits[key] = st.submits[key] || []).push(now());
       const l = st.form.langs.some(x => x.code === lang) ? lang : "en";
       st.responses.push({ id: crypto.randomBytes(6).toString("hex"), at: new Date().toISOString(), ref: fileRefOf(code).code, lang: l, answers: v.clean, loc, lat, lon, locSource });
       saveFileState();
@@ -441,7 +456,9 @@ function createSurvey(opts) {
       if (windowMs) {
         await client.query("DELETE FROM survey_ip_limits WHERE created_at <= $1", [now() - windowMs]);
       }
-      await client.query("INSERT INTO survey_ip_limits (limit_key, created_at) VALUES ($1, $2)", [key, now()]);
+      if (!c.multi) {
+        await client.query("INSERT INTO survey_ip_limits (limit_key, created_at) VALUES ($1, $2)", [key, now()]);
+      }
 
       const id = crypto.randomBytes(6).toString("hex");
       const l = c.form.langs.some(x => x.code === lang) ? lang : "en";
@@ -486,7 +503,7 @@ function createSurvey(opts) {
   async function setReferrals(list) {
     const e = validateRefs(list);
     if (e) return { ok: false, error: e };
-    const clean = list.map(r => ({ code: r.code, name: r.name.trim(), active: r.active !== false }));
+    const clean = list.map(r => ({ code: r.code, name: r.name.trim(), active: r.active !== false, multi: Boolean(r.multi) }));
     if (isPg) {
       await db.withTx((client) => pgSaveReferrals(client, clean));
     } else {

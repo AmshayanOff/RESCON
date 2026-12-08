@@ -187,11 +187,11 @@ async function loadRefs(){const r=await api("/api/survey/referrals");if(!r.ok)re
 function drawRefs(){const adm=me.role==="admin";
  $("refs").innerHTML=R.map((r,i)=>`<div class="ref ${r.active?"":"off"}"><div class="nm">${esc(r.name)}</div>
 ${adm&&r.code===curCode?'<div class="noprint" style="margin-bottom:6px"><span class="pill" style="background:#e9f8ee;color:#1b7f46">Active on website</span></div>':""}
-${adm?`<label>Label</label><input data-i="${i}" data-f="name" value="${esc(r.name)}"><label>Subdomain code</label><input data-i="${i}" data-f="code" value="${esc(r.code)}"><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-i="${i}" data-f="active" ${r.active?"checked":""}> Active</label>`:`<b>${esc(r.name)}</b>`}
+${adm?`<label>Label</label><input data-i="${i}" data-f="name" value="${esc(r.name)}"><label>Subdomain code</label><input data-i="${i}" data-f="code" value="${esc(r.code)}"><label style="display:flex;gap:6px;align-items:center;font-size:1rem"><input type="checkbox" style="width:auto" data-i="${i}" data-f="active" ${r.active?"checked":""}> Active</label><label style="display:flex;gap:6px;align-items:center;font-size:.9rem"><input type="checkbox" style="width:auto" data-i="${i}" data-f="multi" ${r.multi?"checked":""}> Allow multiple scans</label>`:`<b>${esc(r.name)}</b>`}
 <div class="qr" data-url="${esc(r.url||"")}">${r.svg||""}</div><div class="url">${esc(r.url||"")}</div><div class="muted">${r.responses||0} responses${adm&&r.employees&&r.employees.length?" \u00b7 "+esc(r.employees.join(", ")):""}</div>
 <p class="noprint" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">${r.svg?`<button class="o sm" data-png="${i}">Download PNG</button><button class="o sm" data-svg="${i}">SVG</button><button class="sm" data-poster="${i}">Share Poster</button>`:""}${r.url?`<button class="o sm" data-copy="${i}">Copy Link</button>`:""}${adm?`<button class="d sm" data-del="${i}">Remove</button>`:""}</p></div>`).join("");
  document.querySelectorAll("#refs .qr").forEach(el=>{if(!el.innerHTML&&el.dataset.url&&window.QRCode){try{new QRCode(el,{text:el.dataset.url,width:180,height:180,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}})}
-$("refs").addEventListener("input",e=>{const d=e.target.dataset;if(d.i===undefined)return;R[d.i][d.f]=d.f==="active"?e.target.checked:(d.f==="code"?e.target.value.toLowerCase().trim():e.target.value);if(d.f==="active")e.target.closest(".ref").classList.toggle("off",!e.target.checked)});
+$("refs").addEventListener("input",e=>{const d=e.target.dataset;if(d.i===undefined)return;R[d.i][d.f]=(d.f==="active"||d.f==="multi")?e.target.checked:(d.f==="code"?e.target.value.toLowerCase().trim():e.target.value);if(d.f==="active")e.target.closest(".ref").classList.toggle("off",!e.target.checked)});
 $("refs").addEventListener("click",e=>{const d=e.target.dataset;
  if(d.del!==undefined&&confirm("Remove this QR code? Its link stops working.")){R.splice(d.del,1);drawRefs()}
  if(d.svg!==undefined)dl(new Blob([R[d.svg].svg],{type:"image/svg+xml"}),R[d.svg].code+"-qr.svg");
@@ -218,8 +218,8 @@ function posterPng(r){
  qrImg.onload=finish;qrImg.onerror=finish;phImg.onload=finish;phImg.onerror=finish;
  qrImg.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(r.svg);
  phImg.src="../assets/nandakumar.jpg";}
-$("addR").onclick=()=>{R.push({code:"",name:"New QR",active:true,responses:0});drawRefs()};
-$("saveR").onclick=async()=>{const r=await api("/api/survey/referrals",J("PUT",{referrals:R.map(x=>({code:x.code,name:x.name,active:x.active}))}));const j=await r.json();$("rmsg").textContent=r.ok?"Saved \u2713":(j.error||"Save failed");if(r.ok)loadRefs()};
+$("addR").onclick=()=>{R.push({code:"",name:"New QR",active:true,multi:false,responses:0});drawRefs()};
+$("saveR").onclick=async()=>{const r=await api("/api/survey/referrals",J("PUT",{referrals:R.map(x=>({code:x.code,name:x.name,active:x.active,multi:!!x.multi}))}));const j=await r.json();$("rmsg").textContent=r.ok?"Saved \u2713":(j.error||"Save failed");if(r.ok)loadRefs()};
 $("setCur").onclick=async()=>{const code=$("curqr").value;$("curmsg").textContent="\u2026";const r=await api("/api/survey/current",J("PUT",{code}));const j=await r.json();$("curmsg").textContent=r.ok?"Updated \u2713":(j.error||"Failed");if(r.ok)loadRefs()};
 $("printR").onclick=()=>window.print();
 
