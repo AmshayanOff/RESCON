@@ -227,43 +227,75 @@ async function lookupLocation(req, clientGeo) {
   }
 
   try {
-    // 2) Use reverse-proxy geo headers if already provided by edge/CDN.
+    // 2) Use reverse-proxy geo headers only when city + coordinates are already provided (e.g. Vercel edge).
+    // Do NOT stop early on cf-ipcountry alone, because Cloudflare on Render omits city & coordinates.
     const hCity = req.headers["x-vercel-ip-city"] ? decodeURIComponent(String(req.headers["x-vercel-ip-city"])) : "";
     const hReg = req.headers["x-vercel-ip-country-region"] || "";
     const hCtry = req.headers["x-vercel-ip-country"] || req.headers["cf-ipcountry"] || "";
     const hLat = parseCoord(req.headers["x-vercel-ip-latitude"], -90, 90);
     const hLon = parseCoord(req.headers["x-vercel-ip-longitude"], -180, 180);
-    if (hCity || hCtry || (hLat !== null && hLon !== null)) {
+    if (hCity && hLat !== null && hLon !== null) {
       const fromHdr = formatLocParts([hCity, hReg, hCtry]);
-      if ((fromHdr && fromHdr !== "XX") || (hLat !== null && hLon !== null)) {
-        return { loc: fromHdr !== "XX" ? fromHdr : "", lat: hLat, lon: hLon, source: "ip" };
+      return { loc: fromHdr !== "XX" ? fromHdr : "", lat: hLat, lon: hLon, source: "ip" };
+    }
+
+    // 3) Server-side IP geolocation (city/region/country + approx coordinates). Raw IP is never stored.
+    const ip = clientIp(req);
+    if (!isPrivateIp(ip)) {
+      const cached = locCache.get(ip);
+      if (cached && cached.exp > Date.now()) return cached.val;
+
+      let val = null;
+      try {
+        const r = await fetch("https://ipwho.is/" + encodeURIComponent(ip), {
+          signal: AbortSignal.timeout(2500),
+          headers: { Accept: "application/json" },
+        });
+        if (r.ok) {
+          const j = await r.json();
+          if (j && j.success) {
+            val = {
+              loc: formatLocParts([j.city, j.region, j.country]),
+              lat: parseCoord(j.latitude, -90, 90),
+              lon: parseCoord(j.longitude, -180, 180),
+              source: "ip",
+            };
+          }
+        }
+      } catch (e) { /* try fallback */ }
+
+      if (!val) {
+        try {
+          const r2 = await fetch("https://ipapi.co/" + encodeURIComponent(ip) + "/json/", {
+            signal: AbortSignal.timeout(2500),
+            headers: { Accept: "application/json", "User-Agent": "rescon-survey/1.0" },
+          });
+          if (r2.ok) {
+            const j2 = await r2.json();
+            if (j2 && !j2.error && (j2.city || j2.country_name || j2.country)) {
+              val = {
+                loc: formatLocParts([j2.city, j2.region, j2.country_name || j2.country]),
+                lat: parseCoord(j2.latitude, -90, 90),
+                lon: parseCoord(j2.longitude, -180, 180),
+                source: "ip",
+              };
+            }
+          }
+        } catch (e) { /* fall through */ }
+      }
+
+      if (val && (val.loc || (val.lat !== null && val.lon !== null))) {
+        if (locCache.size > 500) locCache.clear();
+        locCache.set(ip, { val, exp: Date.now() + 10 * 60 * 1000 });
+        return val;
       }
     }
 
-    // 3) Fallback: server-side IP geolocation (city/region/country + approx coordinates). Raw IP is never stored.
-    const ip = clientIp(req);
-    if (isPrivateIp(ip)) return { loc: "", lat: null, lon: null, source: "" };
-
-    const cached = locCache.get(ip);
-    if (cached && cached.exp > Date.now()) return cached.val;
-
-    const r = await fetch("https://ipwho.is/" + encodeURIComponent(ip), {
-      signal: AbortSignal.timeout(2500),
-      headers: { Accept: "application/json" },
-    });
-    if (!r.ok) return { loc: "", lat: null, lon: null, source: "" };
-    const j = await r.json();
-    const val = j && j.success
-      ? {
-          loc: formatLocParts([j.city, j.region, j.country]),
-          lat: parseCoord(j.latitude, -90, 90),
-          lon: parseCoord(j.longitude, -180, 180),
-          source: "ip",
-        }
-      : { loc: "", lat: null, lon: null, source: "" };
-    if (locCache.size > 500) locCache.clear();
-    locCache.set(ip, { val, exp: Date.now() + 10 * 60 * 1000 });
-    return val;
+    // 4) Last-resort fallback: proxy country header if IP geo providers were unavailable.
+    if (hCtry && hCtry !== "XX") {
+      return { loc: formatLocParts([hCity, hReg, hCtry]), lat: hLat, lon: hLon, source: "ip" };
+    }
+    return { loc: "", lat: null, lon: null, source: "" };
   } catch (e) {
     return { loc: "", lat: null, lon: null, source: "" };
   }
@@ -331,7 +363,7 @@ app.get("/api/survey/referrals", requireStaff, asyncHandler(async (req, res) => 
     const url = qrUrl(r.code);
     return { ...r, url, responses: counts[r.code] || 0, employees: req.staff.role === "admin" ? users.filter(u => u.qrs.includes(r.code)).map(u => u.name) : undefined, svg: url ? await qrSvg(url) : null };
   }));
-  res.json({ baseDomain: BASE_DOMAIN || null, currentCode: req.staff.role === "admin" ? (cur ? cur.code : null) : undefined, direct: req.staff.role === "admin" ? counts.direct || 0 : undefined, referrals: list });
+  res.set("Cache-Control", "no-store").json({ baseDomain: BASE_DOMAIN || null, currentCode: req.staff.role === "admin" ? (cur ? cur.code : null) : undefined, direct: req.staff.role === "admin" ? counts.direct || 0 : undefined, referrals: list });
 }));
 app.put("/api/survey/referrals", requireAdmin, asyncHandler(async (req, res) => {
   const r = await survey.setReferrals(req.body && req.body.referrals);
@@ -350,7 +382,7 @@ app.get("/api/survey/responses", requireStaff, asyncHandler(async (req, res) => 
     survey.getReferrals(),
     survey.responsesFor(mine, true),
   ]);
-  res.json({ role: req.staff.role, form, referrals: referrals.filter(r => mine === null || mine.includes(r.code)), responses });
+  res.set("Cache-Control", "no-store").json({ role: req.staff.role, form, referrals: referrals.filter(r => mine === null || mine.includes(r.code)), responses });
 }));
 
 // Employee logins: admin only
